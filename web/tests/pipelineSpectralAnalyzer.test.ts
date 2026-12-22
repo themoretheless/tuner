@@ -19,6 +19,19 @@ describe('PipelineSpectralAnalyzer', () => {
     expect(evidence!.octaveScores[1]).toBeGreaterThan(evidence!.octaveScores[0]);
   });
 
+  it('matches a fresh analyzer across repeated and changing window lengths', () => {
+    const analyzer = new PipelineSpectralAnalyzer();
+    for (const [frame, length] of [2048, 2048, 4096, 65, 2048].entries()) {
+      const frequency = 110 + frame * 55;
+      const buffer = Float32Array.from({ length }, (_, i) => (
+        Math.sin((2 * Math.PI * frequency * i) / 48_000)
+      ));
+      expect(analyzer.analyze(buffer, 48_000, frequency)).toEqual(
+        new PipelineSpectralAnalyzer().analyze(buffer, 48_000, frequency),
+      );
+    }
+  });
+
   it('rejects invalid inputs instead of producing misleading bars', () => {
     expect(new PipelineSpectralAnalyzer().analyze(new Float32Array(4), 0, 220)).toBeNull();
   });

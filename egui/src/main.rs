@@ -6,6 +6,8 @@
 mod app;
 mod audio;
 mod diagnostics;
+#[cfg(test)]
+mod render_metrics;
 mod state;
 mod visualization;
 
@@ -26,7 +28,7 @@ fn main() -> eframe::Result<()> {
             let mut app = App::default();
             app.restore(creation_context.storage);
             app.refresh_devices();
-            Box::new(app)
+            Ok(Box::new(app))
         }),
     )
 }

@@ -66,6 +66,12 @@ jobs:
         env:
           CARGO_INCREMENTAL: 0
 
+      - name: Measure native visualization on host runners
+        if: matrix.target != 'x86_64-apple-darwin'
+        env:
+          TUNER_RENDER_METRICS: '1'
+        run: cargo test --release --locked -p guitar-tuner-egui --target "${{ matrix.target }}" render_metrics -- --nocapture
+
       - name: Package unsigned native application
         id: package
         env:
@@ -92,10 +98,19 @@ jobs:
             --package-name "$PACKAGE_NAME" \
             --package-path "$PACKAGE_PATH"
 
+      - name: Generate SHA-256 and CycloneDX inventory
+        env:
+          PACKAGE_PATH: ${{ steps.package.outputs.path }}
+          TARGET: ${{ matrix.target }}
+        run: node scripts/native-inventory.mjs "$PACKAGE_PATH" "$TARGET"
+
       - name: Upload egui artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: egui-${{ matrix.os }}-${{ matrix.target }}
-          path: ${{ steps.package.outputs.path }}
+          path: |
+            ${{ steps.package.outputs.path }}
+            ${{ steps.package.outputs.path }}.sha256
+            ${{ steps.package.outputs.path }}.cdx.json
           retention-days: 7
           if-no-files-found: error

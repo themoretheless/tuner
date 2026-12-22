@@ -34,5 +34,6 @@ pub use spectrum::*;
 #[cfg(feature = "wasm")]
 pub use wasm::*;
 pub use windows::{
-    AnalysisWindowSet, DEFAULT_WINDOW_SAMPLES, MIN_LANE_WINDOW_SAMPLES, STANDARD_ANALYSIS_WINDOWS,
+    AnalysisWindowSet, BASS_WINDOW_SAMPLES, DEFAULT_WINDOW_SAMPLES, MIN_LANE_WINDOW_SAMPLES,
+    STANDARD_ANALYSIS_WINDOWS,
 };

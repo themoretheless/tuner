@@ -1,7 +1,7 @@
 //! Multi-window ("lane") analysis configuration and lane selection.
 //!
-//! The host always feeds the engine a fixed-size frame (8192 samples in
-//! every shipped client). The engine keeps one detector lane per configured
+//! The host always feeds the engine a fixed-size frame (8192 samples by
+//! default or 16384 in bass mode). The engine keeps one detector lane per configured
 //! analysis window; a lane shorter than the frame analyzes the *tail* of the
 //! frame, so a high note can be locked from the most recent 2048 samples
 //! (~43 ms at 48 kHz) instead of waiting for a full 8192-sample window
@@ -52,6 +52,9 @@ pub const MIN_LANE_WINDOW_SAMPLES: usize = 512;
 /// the historical fixed engine window.
 pub const DEFAULT_WINDOW_SAMPLES: usize = 8192;
 
+/// Optional extended input frame for bass instruments.
+pub const BASS_WINDOW_SAMPLES: usize = 16_384;
+
 /// Canonical lane set every shipped host runs: a fast 2048-sample lane plus
 /// the full-frame 8192-sample lane. This is the single source of truth —
 /// hosts pass it explicitly via [`AnalysisWindowSet`], the WASM module
@@ -61,9 +64,8 @@ pub const DEFAULT_WINDOW_SAMPLES: usize = 8192;
 /// *default* deliberately stays the single 8192 lane so the Rust/TS parity
 /// fixtures keep their historical bit-for-bit baseline.
 ///
-/// Note: the host hop (~33 ms detection cadence) is intentionally unchanged
-/// on the short lane. Shortening the hop for the 2048 lane is a separate
-/// later task; do not couple it to this constant.
+/// Hosts control cadence independently. Web defaults to 33 ms and can
+/// request 16 ms after a short-lane frame with `?fastHop=1`.
 pub const STANDARD_ANALYSIS_WINDOWS: [usize; 2] = [2_048, 8_192];
 
 /// Ordered (ascending), deduplicated set of analysis window lengths. One
@@ -196,6 +198,14 @@ mod tests {
         let set = AnalysisWindowSet::default();
         assert_eq!(set.windows(), &[8_192]);
         assert!(set.is_single());
+    }
+
+    #[test]
+    fn bass_windows_follow_the_target() {
+        let windows = [2_048, 8_192, BASS_WINDOW_SAMPLES];
+        for (hz, expected) in [(41.2, 2), (110.0, 1), (440.0, 0)] {
+            assert_eq!(select_lane_for_frequency(&windows, hz, 48_000.0), expected);
+        }
     }
 
     #[test]

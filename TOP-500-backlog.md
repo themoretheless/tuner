@@ -51,11 +51,11 @@ All ~800 ideas from this session (rounds 1-4) re-scored on one consistent 0-100 
 | 31 | Shape/texture redundancy so in-tune state never relies on color alone | P2 | 58 | r2:a11y-deep | WCAG non-color-reliance; trivial and broadly useful. CentsGauge non-color cues. [DONE 2026-07-26] |
 | 32 | Property-based test for frequencyToNote round-trip across A4 sweep | P2 | 58 | r2:dx-quality | Deterministic Rust/TS sweeps cover A4, MIDI, cents, temperament and transpose. [DONE 2026-07-11] |
 | 33 | cargo-deny + npm audit supply-chain gate with committed advisory baseline | P2 | 58 | r2:dx-quality | Blocks vulnerable deps in CI cheaply. deny.toml + security.yml. [DONE 2026-07-26] |
-| 34 | "Test My Mic" self-diagnostic wizard with pass/fail panel | P2 | 58 | r3:observability-reliability | Cuts the #1 support cause (no signal) before it becomes a bug report. |
+| 34 | **[DONE Web]** "Test My Mic" self-diagnostic wizard with pass/fail panel | P2 | 58 | r3:observability-reliability | Cuts the #1 support cause (no signal) before it becomes a bug report. |
 | 35 | Vitest fake-mic harness driving useTuner via scripted AnalyserNode stub | P2 | 57 | r2:dx-quality | Deterministic frontend tuner-logic testing. |
 | 36 | Mic-signal sanity watchdog (silent / clipping / DC-stuck warnings) | P2 | 57 | r3:observability-reliability | Proactively tells users why detection is wrong before they blame the app. domain/diagnostics.ts signal-health. [DONE 2026-07-26] |
 | 37 | aria-live for note and cents | P2 | 56 | r1:review | utils/tuneA11y.ts. [DONE 2026-07-26] |
-| 38 | auto-advance string-by-string guided tuning | P2 | 56 | r1:review |  |
+| 38 | **[DONE Web]** auto-advance string-by-string guided tuning | P2 | 56 | r1:review |  |
 | 39 | fix CentsHistory deep watcher | P2 | 56 | r1:review | [DONE 2026-07-11] |
 | 40 | bound MPM NSDF tau range | P2 | 56 | r1:review | [DONE 2026-07-11] |
 | 41 | chromatic auto-detect mode | P2 | 56 | r1:review | [DONE 2026-07-11] |
@@ -73,7 +73,7 @@ All ~800 ideas from this session (rounds 1-4) re-scored on one consistent 0-100 
 | 53 | Gaussian-window interpolation on log-magnitude FFT peaks (Jacobsen/Quinn) | P3 | 54 | r2:algorithms | Sub-bin frequency accuracy from existing FFT. |
 | 54 | Stale-PWA / update-available checker against version.json | P3 | 54 | r3:observability-reliability | Stops users getting stuck on cached old builds. |
 | 55 | Cap maxTau by selected-string frequency to shorten YIN | P3 | 54 | r4:perf-bundle | When string chosen, narrow lag range, fewer CMNDF iterations. |
-| 56 | first-run onboarding + mic priming | P3 | 53 | r1:review |  |
+| 56 | **[DONE Web]** first-run onboarding + mic priming | P3 | 53 | r1:review |  |
 | 57 | cache Spectrum gradients | P3 | 52 | r1:review |  |
 | 58 | collapsible settings sidebar on mobile | P3 | 52 | r1:review |  |
 | 59 | build script copies WASM to unserved dir | P3 | 52 | r1:review | [DONE 2026-07-11] |
@@ -94,7 +94,7 @@ All ~800 ideas from this session (rounds 1-4) re-scored on one consistent 0-100 
 | 74 | auto-detected string highlight + spring needle | P3 | 50 | r1:review |  |
 | 75 | maskable PNG icons 192/512 | P3 | 50 | r1:review |  |
 | 76 | wasm-SIMD f32x4 vectorization of YIN difference and MPM NSDF inner loops | P3 | 50 | r2:algorithms | Headroom to run fusion/multi-window without CPU cost. |
-| 77 | Cognitive-load Simple Mode: target note + big up/down arrow only | P3 | 50 | r2:a11y-deep | Removes clutter for beginners and cognitive accessibility. |
+| 77 | **[DONE Web]** Cognitive-load Simple Mode: target note + big up/down arrow only | P3 | 50 | r2:a11y-deep | Removes clutter for beginners and cognitive accessibility. |
 | 78 | Synthetic harmonic-stack generator with controllable inharmonicity B-coefficient | P3 | 50 | r2:dx-quality | Realistic test signals for the whole suite. |
 | 79 | Real-cepstrum quefrency cross-check gating the YIN result | P3 | 50 | r2:algorithms | Independent octave/voicing sanity check. |
 | 80 | Power/idle-aware stream suspension on display sleep and app hide | P3 | 50 | r2:native-os | Saves battery when not actively tuning. |

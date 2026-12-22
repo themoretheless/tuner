@@ -4,6 +4,7 @@ import {
   normalizePipelineConfig,
   type PipelineConfig,
 } from '../domain/pipelineConfig';
+import { BASS_WINDOW, BASS_WINDOWS } from '../domain/analysisWindows';
 import { ANALYSIS_WINDOWS } from '../generated/analysisWindows';
 import { normalizeFallbackAnalysis } from '../application/services/fallbackPitchAnalysis';
 import { FallbackPitchProcessor } from '../application/services/fallbackPitchProcessor';
@@ -56,6 +57,7 @@ export type FallbackPitchDetector = (
 ) => PitchAnalysis | PitchEstimate | null;
 
 export class PitchCoreAdapter {
+  private bass = false;
   private readonly fallback: FallbackPitchDetector;
   private readonly fallbackProcessor = new FallbackPitchProcessor();
   private readonly loadModule: PitchCoreModuleLoader;
@@ -99,6 +101,11 @@ export class PitchCoreAdapter {
     if (!processor) return this.fallbackFrame(buffer, sampleRate, stats, range);
 
     try {
+      const bass = buffer.length >= BASS_WINDOW;
+      if (bass !== this.bass) {
+        processor.set_analysis_windows(bass ? Uint32Array.from(BASS_WINDOWS) : STANDARD_ANALYSIS_WINDOWS);
+        this.bass = bass;
+      }
       if (rangeChanged) {
         processor.set_frequency_range(range.minFrequency, range.maxFrequency);
       }
@@ -156,6 +163,7 @@ export class PitchCoreAdapter {
       await module.default();
       const processor = new module.TunerProcessor();
       processor.set_analysis_windows(STANDARD_ANALYSIS_WINDOWS);
+      this.bass = false;
       return processor;
     } catch {
       return null;

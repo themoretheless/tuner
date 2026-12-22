@@ -33,7 +33,7 @@ Remaining weaknesses:
 - Tuning data and note/cents primitives have canonical registry/expression sources; checked-in Rust and TypeScript outputs are generated and freshness-gated.
 - Interactive PCM/float WAV input is implemented without browser resampling and feeds sample-indexed overlapping windows through the same session pipeline; permission denial, device loss/restart and transient device changes are browser-tested.
 - Enabled Rust spectrum output still becomes an owned `Vec` per frame.
-- In-app pipeline diagnostics now cover bounded frame evidence, freeze/replay, A/B and observed latency. A licensed 19-WAV corpus, blocking temporal quality gate, sample-indexed Rust replay v2, exact shared browser PCM/WAV+JSON v2 capture and automated native/WASM/egui replay parity now exist; mic self-test, typed errors, benchmarks, soak tests and release hardening remain incomplete.
+- In-app pipeline diagnostics now cover bounded frame evidence, freeze/replay, A/B and observed latency. A licensed 19-WAV corpus, blocking temporal quality gate, sample-indexed Rust replay v2, exact shared browser PCM/WAV+JSON v2 capture and automated native/WASM/egui replay parity now exist; Web also provides a three-second microphone check. Rust/WASM replay covers up to 32 frames per recording on all 19 WAVs. The egui replay retains its original three cases.
 - Web and egui intentionally retain separate platform adapters and presentation state; only domain/DSP contracts and generated data are shared.
 
 See the canonical current open-problems extract in [recommendation.md](recommendation.md) and the unified ranked Top 500 plus historical grounded audit in [TOP-500-backlog.md](TOP-500-backlog.md).
@@ -89,8 +89,8 @@ The native desktop path is independent from the Vue session:
 
 1. The eframe `App` owns native UI settings such as A4, tuning, selected input device and enabled visualizations.
 2. `AudioManager` opens `audio-input::SupervisedInputStream`; the cpal callback only downmixes into a bounded recycled queue and never runs DSP.
-3. The processor thread feeds 8192-sample windows to a native `pitch_core::TunerEngine`. `FrameResolver` owns note/target/cents/in-tune resolution, while the engine owns detector, smoothing and optional spectrum work.
-4. Each canonical `DetectionFrame` is reduced to an `Arc`-backed `TunerViewState`; egui painters consume that snapshot and eframe renders it through wgpu.
+3. The processor thread feeds 8192-sample windows (16384 with `TUNER_BASS=1`) to a native `pitch_core::TunerEngine`. `FrameResolver` owns note/target/cents/in-tune resolution, while the engine owns detector, smoothing and optional spectrum work.
+4. Signal diagnostics inspect the full frame before locking. Each `TunerViewState` shares at most 520 waveform samples and 200 spectrum bins via `Arc`, retaining the original bin count for harmonic placement. The lock protects publication and the recovery state, and egui painters consume that snapshot and eframe renders it through wgpu.
 5. No native frame crosses into Vue and no browser API is linked into the desktop binary. Cross-client parity is tested at shared core/frame boundaries instead of through a UI bridge.
 
 ## Pipeline Diagnostics Boundary
@@ -319,13 +319,13 @@ assets/icons/
 
 **Status 2026-07-21: documentation synchronized.** README, architecture and recommendation use the same validation counts and link the focused 100-repository and broader 473-repository evidence annexes. Thin note-math facades preserve consumer APIs; full-frame WASM, confidence migration, file/WAV input, exact PCM capture and the diagnostic Algorithm view are complete.
 
-## Immediate Next Actions (Concrete)
+## Native release and rendering status
 
-1. Add macOS codesign/notarization and Windows Authenticode gates.
-2. Publish checksums and SBOM with native release artifacts.
-3. Decimate native waveform snapshots and reduce spectrum transport to displayed bins.
-4. Move native diagnostics/snapshot preparation outside the state mutex and expose audio-drop telemetry.
-5. Add cross-platform native renderer metrics plus broader visual regression and DSP fuzzing.
+1. Signing and notarization require credentials. See [RELEASE-SIGNING.md](RELEASE-SIGNING.md).
+2. The native workflow generates SHA-256 and CycloneDX after package verification.
+3. Waveform and spectrum snapshots carry up to 520 points and 200 bins respectively.
+4. The audio worker prepares snapshots before locking shared state. The UI reports audio buffer drops.
+5. The renderer probe has local macOS results. Linux and Windows need runner measurements. Chromium covers three viewport widths and seeded DSP tests cover 64 input combinations.
 
 This plan prioritizes **loose coupling** and **modularity** so future features (MIDI, file playback, new platforms, better viz) become additive instead of invasive.
 
@@ -923,11 +923,11 @@ Verified master closures: **M1, M2, M3, M5, M6, M7, M11, M13, M22, M24, M25, M26
 | M31 | P2 | a11y-deep | Shape/texture redundancy so in-tune state never relies on color alone | WCAG non-color-reliance; trivial and broadly useful. |
 | M32 | P2 | dx-quality | Property-based test for frequencyToNote round-trip across A4 sweep | Deterministic Rust/TS sweeps cover A4, MIDI, cents, temperament and transpose. [DONE 2026-07-11] |
 | M33 | P2 | dx-quality | cargo-deny + npm audit supply-chain gate with committed advisory baseline | Blocks vulnerable deps in CI cheaply. |
-| M34 | P2 | observability-reliability | "Test My Mic" self-diagnostic wizard with pass/fail panel | Cuts the #1 support cause (no signal) before it becomes a bug report. |
+| M34 | P2 | observability-reliability | "Test My Mic" self-diagnostic wizard with pass/fail panel | Cuts the #1 support cause (no signal) before it becomes a bug report. **[DONE Web]** |
 | M35 | P2 | dx-quality | Vitest fake-mic harness driving useTuner via scripted AnalyserNode stub | Deterministic frontend tuner-logic testing. |
 | M36 | P2 | observability-reliability | Mic-signal sanity watchdog (silent / clipping / DC-stuck warnings) | Proactively tells users why detection is wrong before they blame the app. |
 | M37 | P2 | review | aria-live for note and cents |  |
-| M38 | P2 | review | auto-advance string-by-string guided tuning |  |
+| M38 | P2 | review | auto-advance string-by-string guided tuning | **[DONE Web]** |
 | M39 | P2 | review | fix CentsHistory deep watcher | [DONE 2026-07-11] |
 | M40 | P2 | review | bound MPM NSDF tau range | [DONE 2026-07-11] |
 | M41 | P2 | review | chromatic auto-detect mode | [DONE 2026-07-11] |
@@ -945,7 +945,7 @@ Verified master closures: **M1, M2, M3, M5, M6, M7, M11, M13, M22, M24, M25, M26
 | M53 | P3 | algorithms | Gaussian-window interpolation on log-magnitude FFT peaks (Jacobsen/Quinn) | Sub-bin frequency accuracy from existing FFT. |
 | M54 | P3 | observability-reliability | Stale-PWA / update-available checker against version.json | Stops users getting stuck on cached old builds. |
 | M55 | P3 | perf-bundle | Cap maxTau by selected-string frequency to shorten YIN | When string chosen, narrow lag range, fewer CMNDF iterations. |
-| M56 | P3 | review | first-run onboarding + mic priming |  |
+| M56 | P3 | review | first-run onboarding + mic priming | **[DONE Web]** |
 | M57 | P3 | review | cache Spectrum gradients |  |
 | M58 | P3 | review | collapsible settings sidebar on mobile |  |
 | M59 | P3 | review | build script copies WASM to unserved dir | [DONE 2026-07-11] |
@@ -966,7 +966,7 @@ Verified master closures: **M1, M2, M3, M5, M6, M7, M11, M13, M22, M24, M25, M26
 | M74 | P3 | review | auto-detected string highlight + spring needle |  |
 | M75 | P3 | review | maskable PNG icons 192/512 |  |
 | M76 | P3 | algorithms | wasm-SIMD f32x4 vectorization of YIN difference and MPM NSDF inner loops | Headroom to run fusion/multi-window without CPU cost. |
-| M77 | P3 | a11y-deep | Cognitive-load Simple Mode: target note + big up/down arrow only | Removes clutter for beginners and cognitive accessibility. |
+| M77 | P3 | a11y-deep | Cognitive-load Simple Mode: target note + big up/down arrow only | Removes clutter for beginners and cognitive accessibility. **[DONE Web]** |
 | M78 | P3 | dx-quality | Synthetic harmonic-stack generator with controllable inharmonicity B-coefficient | Realistic test signals for the whole suite. |
 | M79 | P3 | algorithms | Real-cepstrum quefrency cross-check gating the YIN result | Independent octave/voicing sanity check. |
 | M80 | P3 | native-os | Power/idle-aware stream suspension on display sleep and app hide | Saves battery when not actively tuning. |

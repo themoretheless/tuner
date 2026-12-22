@@ -26,6 +26,21 @@ describe('WAV codec', () => {
     expect(decoded.samples[1]).toBeCloseTo(0.5, 4);
   });
 
+  it.each(['LIST', 'JUNK', 'fact', 'data', 'fmt '])('handles truncated %s trailers', (id) => {
+    const valid = encodeMonoPcm16Wav(Float32Array.of(0, 0.5), 48_000);
+    const bytes = new Uint8Array(valid.byteLength + 8);
+    bytes.set(new Uint8Array(valid));
+    bytes.set([...id].map((c) => c.charCodeAt(0)), valid.byteLength);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(4, bytes.length - 8, true);
+    view.setUint32(valid.byteLength + 4, 256, true);
+    if (id === 'data' || id === 'fmt ') {
+      expect(() => decodeWav(bytes.buffer)).toThrow(/truncated/);
+    } else {
+      expect(decodeWav(bytes.buffer)).toEqual(decodeWav(valid));
+    }
+  });
+
   it('rejects non-WAV and truncated chunk data', () => {
     expect(() => decodeWav(new ArrayBuffer(12))).toThrow(/RIFF\/WAVE/);
     const valid = encodeMonoPcm16Wav(Float32Array.from([0, 1]), 44_100);

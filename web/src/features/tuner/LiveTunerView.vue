@@ -17,13 +17,33 @@ import FreqReadout from '../../components/FreqReadout.vue';
 import HzGauge from '../../components/HzGauge.vue';
 import InputDeviceSelector from '../../components/InputDeviceSelector.vue';
 import LevelMeter from '../../components/LevelMeter.vue';
+import MicCheck from './MicCheck.vue';
 import MicButton from '../../components/MicButton.vue';
 import NoteDisplay from '../../components/NoteDisplay.vue';
+import StringGuide from './StringGuide.vue';
 import StringSelector from '../../components/StringSelector.vue';
 import TuningSelector from '../../components/TuningSelector.vue';
 
 const tuner = useLiveTunerPort();
 const { t } = useL10n();
+
+const simple = ref(false);
+const cue = computed(() => {
+  if (!tuner.isListening || !tuner.hasDetection) return ['—', t('waiting.signal')];
+  if (tuner.isInTune) return ['✓', t('simple.ok')];
+  return tuner.cents < 0 ? ['↑', t('simple.up')] : ['↓', t('simple.down')];
+});
+
+const welcomeKey = 'tuner.welcome.v1';
+const welcome = ref(true);
+try { welcome.value = localStorage.getItem(welcomeKey) !== 'done'; } catch { /* private mode */ }
+function dismissWelcome() {
+  welcome.value = false;
+  try { localStorage.setItem(welcomeKey, 'done'); } catch { /* session only */ }
+}
+watch(() => tuner.isListening, (active) => {
+  if (active && !tuner.usingFileAudio && !tuner.usingSyntheticAudio) dismissWelcome();
+}, { immediate: true });
 
 // M63: A4 принимает точку или запятую как десятичный разделитель.
 // Мусор отклоняется, поле откатывается к текущему значению;
@@ -139,12 +159,21 @@ watch(() => [tuner.cents, tuner.hasDetection] as const, ([cents, detected]) => {
         aria-live="polite"
         aria-atomic="true"
       >{{ liveAnnouncement }}</span>
+      <div v-if="welcome && !tuner.usingFileAudio && !tuner.usingSyntheticAudio && !tuner.isListening"
+        class="control-section" data-testid="welcome">
+        <p>{{ t('welcome.guide') }}</p>
+        <div class="command-row">
+          <button class="btn btn-primary" type="button" :disabled="['starting', 'stopping'].includes(tuner.sessionStatus)"
+            @click="tuner.start()">{{ t('welcome.start') }}</button>
+          <button class="btn btn-ghost" type="button" @click="dismissWelcome">{{ t('dismiss') }}</button>
+        </div>
+      </div>
       <MicButton
         :is-listening="tuner.isListening"
         :status="tuner.sessionStatus"
         @toggle="tuner.toggle"
       />
-      <LevelMeter :level="tuner.volume" :active="tuner.isListening" />
+      <LevelMeter v-if="!simple" :level="tuner.volume" :active="tuner.isListening" />
 
       <div v-if="tuner.error" class="error-banner" role="alert">
         <span>{{ tuner.error }}</span>
@@ -159,33 +188,42 @@ watch(() => [tuner.cents, tuner.hasDetection] as const, ([cents, detected]) => {
         {{ t('detector.degraded') }}
       </div>
 
-      <NoteDisplay
-        :confidence="tuner.detectionFrame.confidence"
-        :display="tuner.currentNoteDisplay"
-        :is-power-chord="tuner.detectionFrame.isPower"
-        :is-detected="tuner.hasDetection"
-        :target-name="tuner.getNoteDisplay(tuner.targetNote)"
-        :target-freq="tuner.targetNote.frequency"
-        :format-freq="tuner.formatFreq"
-      />
-      <div
-        class="gauge-stage"
-        :class="{ 'in-tune-flash': inTuneFlash }"
-        data-testid="gauge-stage"
-      >
-        <CentsGauge
-          :cents="displayCents"
-          :mode="tuner.displayMode"
-          :is-in-tune="tuner.isInTune"
-          :is-detected="tuner.hasDetection"
-        />
+      <button type="button" class="btn btn-ghost" data-testid="simple-mode"
+        :aria-pressed="simple" @click="simple = !simple">{{ t('simple.mode') }}</button>
+      <div v-if="simple" class="text-center" data-testid="simple-cue">
+        <strong class="text-6xl">{{ tuner.getNoteDisplay(tuner.targetNote) }}</strong>
+        <div class="text-8xl" aria-hidden="true">{{ cue[0] }}</div>
+        <p>{{ cue[1] }}</p>
       </div>
-      <HzGauge
-        :detected="tuner.detectionFrame.freq"
-        :target="tuner.targetNote.frequency"
-        :is-in-tune="tuner.isInTune"
-      />
-      <DisplayModeSelector :mode="tuner.displayMode" @change="tuner.setDisplayMode" />
+      <template v-else>
+        <NoteDisplay
+          :confidence="tuner.detectionFrame.confidence"
+          :display="tuner.currentNoteDisplay"
+          :is-power-chord="tuner.detectionFrame.isPower"
+          :is-detected="tuner.hasDetection"
+          :target-name="tuner.getNoteDisplay(tuner.targetNote)"
+          :target-freq="tuner.targetNote.frequency"
+          :format-freq="tuner.formatFreq"
+        />
+        <div
+          class="gauge-stage"
+          :class="{ 'in-tune-flash': inTuneFlash }"
+          data-testid="gauge-stage"
+        >
+          <CentsGauge
+            :cents="displayCents"
+            :mode="tuner.displayMode"
+            :is-in-tune="tuner.isInTune"
+            :is-detected="tuner.hasDetection"
+          />
+        </div>
+        <HzGauge
+          :detected="tuner.detectionFrame.freq"
+          :target="tuner.targetNote.frequency"
+          :is-in-tune="tuner.isInTune"
+        />
+        <DisplayModeSelector :mode="tuner.displayMode" @change="tuner.setDisplayMode" />
+      </template>
     </div>
 
     <aside class="control-rail" :aria-label="t('quick.controls')">
@@ -207,9 +245,10 @@ watch(() => [tuner.cents, tuner.hasDetection] as const, ([cents, detected]) => {
           @toggle="tuner.toggleString"
         />
         <p v-else class="empty-copy">{{ t('chromatic') }}</p>
+        <StringGuide v-if="tuner.strings.length" />
       </div>
 
-      <div class="control-section control-grid">
+      <div v-if="!simple" class="control-section control-grid">
         <label class="option-field">
           <span>{{ t('a4.label') }}</span>
           <input
@@ -221,6 +260,7 @@ watch(() => [tuner.cents, tuner.hasDetection] as const, ([cents, detected]) => {
         </label>
       </div>
 
+      <MicCheck v-if="!tuner.usingFileAudio && !tuner.usingSyntheticAudio" />
       <InputDeviceSelector
         v-if="!tuner.usingFileAudio && !tuner.usingSyntheticAudio"
         :devices="tuner.inputDevices"
@@ -238,7 +278,7 @@ watch(() => [tuner.cents, tuner.hasDetection] as const, ([cents, detected]) => {
         @microphone="tuner.useMicrophoneInput"
       />
 
-      <FreqReadout
+      <FreqReadout v-if="!simple"
         :detected="tuner.detectionFrame.freq"
         :target="tuner.targetNote.frequency"
         :format-freq="tuner.formatFreq"

@@ -5,10 +5,11 @@ edition = "2021"
 
 [dependencies]
 audio-input = { path = "../audio-input" }
-eframe = { version = "0.27", default-features = false, features = ["accesskit", "default_fonts", "persistence", "wgpu", "wayland", "x11"] }
-egui = "0.27"
+eframe = { version = "0.28.1", default-features = false, features = ["accesskit", "default_fonts", "persistence", "wgpu", "wayland", "x11"] }
+egui = "0.28.1"
 cpal = "0.15"
 pitch-core = { path = "../pitch-core", default-features = false }
 
 [dev-dependencies]
+pollster = "0.3"
 tuner-test-support = { path = "../test-support" }

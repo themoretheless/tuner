@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-export function decodePcmWav(path: string, maximumSamples: number) {
+export function decodePcmWav(path: string, maximumSamples?: number) {
   const bytes = readFileSync(path);
   if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WAVE') {
     throw new Error(`${path} is not a RIFF/WAVE file`);
@@ -37,7 +37,7 @@ export function decodePcmWav(path: string, maximumSamples: number) {
     throw new Error(`${path} must be PCM16 WAV`);
   }
 
-  const frameCount = Math.min(Math.floor(dataSize / blockAlign), maximumSamples);
+  const frameCount = Math.min(Math.floor(dataSize / blockAlign), maximumSamples ?? Infinity);
   const samples = new Array<number>(frameCount);
   for (let frame = 0; frame < frameCount; frame += 1) {
     let sum = 0;
@@ -47,7 +47,7 @@ export function decodePcmWav(path: string, maximumSamples: number) {
     }
     samples[frame] = sum / channels;
   }
-  if (samples.length < maximumSamples) {
+  if (maximumSamples != null && samples.length < maximumSamples) {
     throw new Error(`${path} is shorter than the replay contract`);
   }
   return { sampleRate, samples };

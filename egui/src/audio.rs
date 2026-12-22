@@ -16,6 +16,10 @@ pub(crate) struct AudioManager {
     tone_playing: bool,
 }
 
+pub(crate) fn bass_enabled() -> bool {
+    std::env::var("TUNER_BASS").as_deref() == Ok("1")
+}
+
 impl AudioManager {
     pub(crate) fn refresh(&mut self) {
         self.input_devices = input_device_names();
@@ -39,6 +43,11 @@ impl AudioManager {
         let input = SupervisedInputStream::open(
             InputConfig {
                 device_name: self.selected_input_device.clone(),
+                window_size: if bass_enabled() {
+                    pitch_core::BASS_WINDOW_SAMPLES
+                } else {
+                    InputConfig::default().window_size
+                },
                 ..InputConfig::default()
             },
             RecoveryPolicy::default(),
@@ -47,9 +56,9 @@ impl AudioManager {
                     Ok(mut engine) => engine.process(samples, sample_rate),
                     Err(_) => return,
                 };
-                if let Ok(mut state) = state.lock() {
-                    state.apply(frame, samples, sample_rate);
-                }
+                let next = crate::state::TunerViewState::prepare(frame, samples, sample_rate);
+                let previous = state.lock().ok().map(|mut current| current.publish(next));
+                drop(previous);
                 frame_context.request_repaint();
             },
             move |error| {

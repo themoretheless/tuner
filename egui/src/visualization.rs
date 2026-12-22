@@ -151,7 +151,13 @@ impl VisualizationHistory {
         state: &TunerViewState,
         sample_rate: f32,
     ) {
-        draw_spectrum(ui, &state.spectrum, state.frequency, sample_rate);
+        draw_spectrum(
+            ui,
+            &state.spectrum,
+            state.source_bins,
+            state.frequency,
+            sample_rate,
+        );
     }
 
     pub(crate) fn draw_spectrogram(&mut self, ui: &mut egui::Ui) {
@@ -167,7 +173,7 @@ fn push_bounded<T>(history: &mut VecDeque<T>, value: T, limit: usize) {
 }
 
 fn draw_waveform(ui: &mut egui::Ui, samples: &[f32]) {
-    if samples.is_empty() {
+    if samples.len() < 2 {
         return;
     }
     ui.add_space(4.0);
@@ -188,7 +194,7 @@ fn draw_waveform(ui: &mut egui::Ui, samples: &[f32]) {
         .collect();
     painter.add(egui::Shape::line(
         points,
-        egui::Stroke::new(1.0, egui::Color32::from_rgb(100, 210, 160)),
+        egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(100, 210, 160)),
     ));
 }
 
@@ -200,7 +206,7 @@ fn draw_cents_gauge(ui: &mut egui::Ui, cents: f32) {
     painter.vline(
         rect.center().x,
         rect.y_range(),
-        egui::Stroke::new(1.0, egui::Color32::from_gray(130)),
+        egui::Stroke::new(1.0_f32, egui::Color32::from_gray(130)),
     );
     let x = (rect.center().x + cents / 50.0 * rect.width() * 0.5).clamp(rect.min.x, rect.max.x);
     let color = if cents.abs() < 5.0 {
@@ -223,7 +229,7 @@ fn draw_cents_history(ui: &mut egui::Ui, history: &VecDeque<f32>) {
     painter.hline(
         rect.x_range(),
         rect.center().y,
-        egui::Stroke::new(1.0, egui::Color32::from_gray(65)),
+        egui::Stroke::new(1.0_f32, egui::Color32::from_gray(65)),
     );
     let denominator = (history.len() - 1) as f32;
     let points = history
@@ -238,11 +244,17 @@ fn draw_cents_history(ui: &mut egui::Ui, history: &VecDeque<f32>) {
         .collect();
     painter.add(egui::Shape::line(
         points,
-        egui::Stroke::new(1.25, egui::Color32::from_rgb(110, 231, 183)),
+        egui::Stroke::new(1.25_f32, egui::Color32::from_rgb(110, 231, 183)),
     ));
 }
 
-fn draw_spectrum(ui: &mut egui::Ui, spectrum: &[f32], frequency: Option<f32>, sample_rate: f32) {
+fn draw_spectrum(
+    ui: &mut egui::Ui,
+    spectrum: &[f32],
+    source_bins: usize,
+    frequency: Option<f32>,
+    sample_rate: f32,
+) {
     if spectrum.is_empty() {
         return;
     }
@@ -271,7 +283,7 @@ fn draw_spectrum(ui: &mut egui::Ui, spectrum: &[f32], frequency: Option<f32>, sa
     // single note instead of several unexplained tones. Matches the web host:
     // solid fundamental, dimmer overtones, every line labeled with its multiple.
     if let Some(frequency) = frequency {
-        let fft_size = spectrum.len() * SPECTRUM_FFT_OVERSAMPLE;
+        let fft_size = source_bins * SPECTRUM_FFT_OVERSAMPLE;
         for harmonic in 1..=HARMONIC_MARKER_MAX {
             let partial = frequency * harmonic as f32;
             let Some(bin) = spectrum_bin(partial, sample_rate, fft_size, bin_count) else {
@@ -285,7 +297,7 @@ fn draw_spectrum(ui: &mut egui::Ui, spectrum: &[f32], frequency: Option<f32>, sa
             } else {
                 egui::Color32::from_rgba_unmultiplied(255, 220, 80, 120)
             };
-            painter.vline(x, rect.y_range(), egui::Stroke::new(1.0, color));
+            painter.vline(x, rect.y_range(), egui::Stroke::new(1.0_f32, color));
 
             // Keep the label inside the plot when its line sits near the edge.
             let (anchor, offset) = if x + LABEL_MARGIN > rect.max.x {

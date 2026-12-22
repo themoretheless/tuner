@@ -4,6 +4,7 @@
 // standardAnalysisWindows().
 
 export const ANALYSIS_WINDOWS = {
+  bassWindowSamples: 16384,
   defaultWindowSamples: 8192,
   hysteresisCents: 50,
   minLaneWindowSamples: 512,

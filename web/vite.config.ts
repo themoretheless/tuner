@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
-import ver from '../version.json'
+import ver from '../version.json' with { type: 'json' }
 
 // https://vite.dev/config/
 export default defineConfig({

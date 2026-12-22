@@ -51,6 +51,9 @@ jobs:
         working-directory: web
         run: npm run test:e2e:install
 
+      - name: Build native PCM reference before browser tests
+        run: cargo build --locked --release -p pitch-core --example trace
+
       - name: Run browser tests
         working-directory: web
         run: npm run test:e2e

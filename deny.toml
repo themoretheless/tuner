@@ -22,8 +22,6 @@ yanked = "deny"
 unmaintained = "workspace"
 # Зафиксированные исключения (только с причиной и датой пересмотра):
 ignore = [
-    "RUSTSEC-2026-0194", # quick-xml 0.39.4: DoS O(N^2). Target-specific build dependency wayland-scanner через eframe/winit; приложение не парсит внешний XML. Пересмотреть при обновлении eframe/winit.
-    "RUSTSEC-2026-0195", # quick-xml 0.39.4: memory exhaustion в NsReader. Та же build-time поверхность wayland-scanner. Пересмотреть при обновлении eframe/winit.
 ]
 
 [bans]

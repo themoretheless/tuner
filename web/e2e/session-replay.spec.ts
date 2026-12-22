@@ -8,20 +8,17 @@ import {
 } from './support/sessionReplayContract';
 
 test('licensed PCM sessions match between native Rust and browser WASM', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(300_000);
   expect(sessionReplayContract.schemaVersion).toBe(1);
   expect(sessionReplayContract.configRevision).toBe('session-replay-v1');
   const cases = prepareSessionReplayCases();
 
   await page.goto('/');
-  const browserResults = await runBrowserSessionReplay(
-    page,
-    cases,
-    sessionReplayContract.range,
-    sessionReplayContract.windowSamples,
-  );
-
+  expect(cases.length).toBeGreaterThanOrEqual(19);
   for (const replayCase of cases) {
+    const browserResults = await runBrowserSessionReplay(
+      page, [replayCase], sessionReplayContract.range, sessionReplayContract.windowSamples,
+    );
     const browser = browserResults.find((candidate) => candidate.id === replayCase.id);
     expect(browser, `${replayCase.id} browser replay`).toBeDefined();
     expect(browser!.frames).toHaveLength(replayCase.nativeFrames.length);

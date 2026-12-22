@@ -13,6 +13,13 @@ pub use recovery::{
     BACKEND_RECOVERY_FAILED, BACKEND_RECOVERY_SUCCEEDED, BACKEND_STREAM_LOST,
 };
 
+static DROPPED_CHUNKS: AtomicU64 = AtomicU64::new(0);
+
+/// Process-wide count of input blocks lost to pool exhaustion or a full queue.
+pub fn dropped_input_chunks() -> u64 {
+    DROPPED_CHUNKS.load(Ordering::Relaxed)
+}
+
 const AUDIO_CHUNK_CAPACITY: usize = 8_192;
 const AUDIO_CHUNK_POOL_SIZE: usize = 4;
 const DEFAULT_FRAME_INTERVAL: Duration = Duration::from_millis(33);
@@ -21,7 +28,7 @@ const DEFAULT_FRAME_INTERVAL: Duration = Duration::from_millis(33);
 // not enough for a stable CMNDF on a decaying inharmonic string; 8192 gives
 // the native path the same low-string headroom as the browser path.
 const DEFAULT_WINDOW_SIZE: usize = 8_192;
-const MAX_WINDOW_SIZE: usize = 8_192;
+const MAX_WINDOW_SIZE: usize = 16_384;
 
 /// Frame handler shared between successive captures of one supervised
 /// session. Locked only on the processor thread, never on the cpal callback.
@@ -673,6 +680,7 @@ where
             config,
             move |data: &[T], _| {
                 let Ok(mut chunk) = pool_rx.try_recv() else {
+                    DROPPED_CHUNKS.fetch_add(1, Ordering::Relaxed);
                     return;
                 };
                 chunk.length = 0;
@@ -687,6 +695,7 @@ where
                 progress.fetch_add(chunk.length as u64, Ordering::Relaxed);
 
                 if let Err(error) = samples_tx.try_send(chunk) {
+                    DROPPED_CHUNKS.fetch_add(1, Ordering::Relaxed);
                     let chunk = match error {
                         mpsc::TrySendError::Full(chunk)
                         | mpsc::TrySendError::Disconnected(chunk) => chunk,
@@ -722,9 +731,10 @@ fn process_frames(
         ring.push(&chunk.samples[..chunk.length]);
         if last_frame.elapsed() >= frame_interval && ring.copy_ordered(&mut window) {
             last_frame = Instant::now();
-            if let Ok(mut on_frame) = on_frame.lock() {
-                on_frame(&window, sample_rate);
-            }
+            // A supervised reopen reuses this handler after the previous
+            // processing thread exited. Never silently discard every frame.
+            let mut handler = on_frame.lock().unwrap_or_else(|poison| poison.into_inner());
+            handler(&window, sample_rate);
         }
         let _ = pool_tx.send(chunk);
     }
@@ -733,6 +743,36 @@ fn process_frames(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reopened_processor_dispatches_after_poison() {
+        let (tx, rx) = mpsc::channel();
+        let callback: SharedFrameHandler = Arc::new(Mutex::new(Box::new(move |samples, _| {
+            tx.send(samples.len()).unwrap();
+        })));
+        let failed = callback.clone();
+        assert!(std::thread::spawn(move || {
+            let _guard = failed.lock().unwrap();
+            panic!("previous handler failed");
+        })
+        .join()
+        .is_err());
+        let (samples, input) = mpsc::sync_channel(1);
+        let (pool, _returned) = mpsc::sync_channel(1);
+        let mut chunk = AudioChunk::new();
+        chunk.length = 64;
+        samples.send(chunk).unwrap();
+        drop(samples);
+        process_frames(
+            64,
+            Duration::from_millis(33),
+            48_000.0,
+            input,
+            pool,
+            callback,
+        );
+        assert_eq!(rx.try_recv().unwrap(), 64);
+    }
 
     #[test]
     fn sample_window_preserves_chronological_order_after_wrap() {

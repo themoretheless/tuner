@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { usePitchLoop } from '../src/composables/usePitchLoop';
+import { detectionIntervalMs, usePitchLoop } from '../src/composables/usePitchLoop';
+
+it('accelerates only an explicitly enabled short lane', () => {
+  expect(detectionIntervalMs(2048, true)).toBe(16);
+  expect(detectionIntervalMs(2048, false)).toBe(33);
+  for (const size of [0, 8192, 16384]) expect(detectionIntervalMs(size, true)).toBe(33);
+});
 
 describe('usePitchLoop worker degradation', () => {
   afterEach(() => {
@@ -66,11 +72,27 @@ describe('usePitchLoop worker degradation', () => {
     clock.step(34);
     expect(workers[0]?.postMessage).toHaveBeenCalledOnce();
     clock.step(1_501);
+    expect(workers[0]?.terminate).not.toHaveBeenCalled();
+    clock.step(3_500);
     clock.step(34);
 
     expect(workers[0]?.terminate).toHaveBeenCalledOnce();
     expect(loop.detectorBackend.value).toBe('typescript');
     expect(loop.detectionFrame.value.freq).toBeCloseTo(82.4069, 0);
+    for (const delay of [500, 1000, 2000]) {
+      clock.step(delay);
+      const worker = workers.at(-1)!;
+      expect(worker.postMessage).toHaveBeenCalledOnce();
+      clock.step(5_001);
+      expect(worker.terminate).toHaveBeenCalledOnce();
+    }
+    expect(workers[3].postMessage.mock.calls[0][0].wasmModuleUrl).toBe('');
+    clock.step(10_000);
+    expect(workers).toHaveLength(4);
+    loop.stop();
+    loop.start();
+    clock.step(34);
+    expect(workers).toHaveLength(5);
     loop.stop();
   });
 });

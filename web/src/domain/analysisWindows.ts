@@ -12,9 +12,7 @@
 //   hysteresis band (in above ~345 Hz, out below ~326 Hz at 48 kHz / 2048
 //   samples) so a note hovering near the boundary cannot make the lane flap.
 //
-// Note: the detection cadence (~33 ms hop) is intentionally unchanged on the
-// short lane, matching the Rust hosts. Shortening the hop for the 2048 lane
-// is a separate later task.
+// Web hosts may request a 16 ms hop after a short frame with ?fastHop=1.
 
 import { ANALYSIS_WINDOWS } from '../generated/analysisWindows';
 
@@ -26,6 +24,9 @@ const HYSTERESIS_CENTS = ANALYSIS_WINDOWS.hysteresisCents;
 export const STANDARD_ANALYSIS_WINDOWS: readonly number[] = normalizeAnalysisWindows(
   ANALYSIS_WINDOWS.standardWindows,
 );
+
+export const BASS_WINDOW = ANALYSIS_WINDOWS.bassWindowSamples;
+export const BASS_WINDOWS = [...STANDARD_ANALYSIS_WINDOWS, BASS_WINDOW] as const;
 
 /**
  * Mirrors `AnalysisWindowSet::new`: drops lanes below the absolute minimum,
