@@ -1,43 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
 import { decodePcmWav } from './pcmWav';
-
-export interface ReplayTarget {
-  frequency: number;
-  midi: number;
-  name: string;
-  octave: number;
-}
-interface ReplayCase {
-  capture: string;
-  id: string;
-  target: ReplayTarget;
-}
-export interface ReplayRange {
-  maxFrequency: number;
-  minFrequency: number;
-}
-interface ReplayTolerances {
-  cents: number;
-  confidence: number;
-  frequencyCents: number;
-  rawFrequencyCents: number;
-  rms: number;
-}
-
-interface ReplayContract {
-  cases: ReplayCase[];
-  configRevision: string;
-  hopSeconds: number;
-  maximumFrames: number;
-  range: ReplayRange;
-  schemaVersion: number;
-  tolerances: ReplayTolerances;
-  windowSamples: number;
-}
+import { corpusReplayCases, sessionReplayContract, type ReplayTarget } from './corpusCases';
+export { sessionReplayContract, type ReplayRange, type ReplayTarget } from './corpusCases';
 
 export interface ReplayFrame {
   adaptiveGateOpen: boolean;
@@ -83,24 +50,31 @@ interface NativeReplay {
 const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const fixturesRoot = join(repositoryRoot, 'fixtures');
 
-export const sessionReplayContract = JSON.parse(readFileSync(
-  join(fixturesRoot, 'session-replay.json'),
-  'utf8',
-)) as ReplayContract;
-
 export function prepareSessionReplayCases(): PreparedReplayCase[] {
-  return sessionReplayContract.cases.map((replayCase) => {
+  // Compile once per suite. Avoid a Cargo invocation and lock acquisition per WAV.
+  const messages = execFileSync('cargo', [
+    'build', '--locked', '--release', '-p', 'pitch-core', '--example', 'trace', '--message-format=json',
+  ], { cwd: repositoryRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const trace = messages.trim().split('\n').map(line => JSON.parse(line))
+    .find(item => item.target?.name === 'trace' && item.executable)?.executable;
+  if (!trace) throw new Error('Cargo did not emit the trace executable');
+  return corpusReplayCases().map((replayCase) => {
     const capturePath = join(fixturesRoot, replayCase.capture);
-    const native = runNativeReplay(capturePath, replayCase.target.frequency);
+    const native = runNativeReplay(trace, capturePath, replayCase.target.frequency);
     expect(native.schemaVersion).toBe(2);
     expect(native.configuration.windowSamples).toBe(sessionReplayContract.windowSamples);
     expect(native.configuration.hopSamples).toBe(
       Math.round(native.capture.sampleRate * sessionReplayContract.hopSeconds),
     );
+    const frameCount = Math.min(native.frames.length, sessionReplayContract.maximumFrames);
+    expect(frameCount, replayCase.id).toBeGreaterThan(0);
     const requiredSamples = sessionReplayContract.windowSamples
-      + (sessionReplayContract.maximumFrames - 1) * native.configuration.hopSamples;
+      + (frameCount - 1) * native.configuration.hopSamples;
     const wav = decodePcmWav(capturePath, requiredSamples);
     expect(wav.sampleRate).toBe(native.capture.sampleRate);
+    if (sessionReplayContract.cases.some(c => c.id === replayCase.id)) {
+      expect(frameCount).toBe(sessionReplayContract.maximumFrames);
+    }
     return {
       id: replayCase.id,
       nativeFrames: native.frames.slice(0, sessionReplayContract.maximumFrames),
@@ -160,15 +134,8 @@ export function compareReplayFrames(
   expect(browser.tracked, `${label} tracked state`).toBe(native.tracked);
 }
 
-function runNativeReplay(capturePath: string, targetFrequency: number): NativeReplay {
-  return JSON.parse(execFileSync('cargo', [
-    'run',
-    '--quiet',
-    '-p',
-    'pitch-core',
-    '--example',
-    'trace',
-    '--',
+function runNativeReplay(trace: string, capturePath: string, targetFrequency: number): NativeReplay {
+  return JSON.parse(execFileSync(trace, [
     capturePath,
     '--range',
     String(sessionReplayContract.range.minFrequency),

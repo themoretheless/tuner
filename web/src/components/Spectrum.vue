@@ -43,6 +43,9 @@ const markers = computed(() =>
   props.isListening ? harmonicMarkers(props.currentFreq) : [],
 )
 
+const MAX_BARS = 160
+const magnitudes = new Uint8Array(MAX_BARS)
+
 function clearCanvas(frame: CanvasFrame) {
   frame.ctx.fillStyle = canvasPalette(frame).background
   frame.ctx.fillRect(0, 0, frame.w, frame.h)
@@ -66,7 +69,7 @@ function drawFrame(frame: CanvasFrame) {
   const nyquist = sr / 2
 
   // Slightly fewer wider bars look cleaner on log scale
-  const displayBins = Math.max(36, Math.min(160, Math.floor(w / 3.6)))
+  const displayBins = Math.max(36, Math.min(MAX_BARS, Math.floor(w / 3.6)))
   const barWidth = w / displayBins
 
   // Per-frame max normalize (keeps quiet signals visible)
@@ -76,21 +79,17 @@ function drawFrame(frame: CanvasFrame) {
     const freq = MIN_FREQ * Math.pow(MAX_FREQ / MIN_FREQ, t)
     let bin = Math.floor((freq / nyquist) * binCount)
     bin = Math.max(0, Math.min(binCount - 1, bin))
-    if (data[bin] > maxV) maxV = data[bin]
+    const value = data[bin] || 0
+    if (value > maxV) maxV = value
+    // Smooth displayed bars with the next bin, keeping normalization unchanged.
+    magnitudes[i] = Math.max(value, data[bin + 1] || 0)
   }
   if (maxV < 1) maxV = 1
 
+  // Within a frame, identical magnitudes share height, palette and gradient.
+  const gradients: CanvasGradient[] = []
   for (let i = 0; i < displayBins; i++) {
-    const t = i / Math.max(1, displayBins - 1)
-    const freq = MIN_FREQ * Math.pow(MAX_FREQ / MIN_FREQ, t)
-    let bin = Math.floor((freq / nyquist) * binCount)
-    bin = Math.max(0, Math.min(binCount - 1, bin))
-
-    // Take max of a couple neighboring bins at high freq for stability
-    const vRaw = Math.max(
-      data[bin] || 0,
-      data[Math.min(binCount - 1, bin + 1)] || 0
-    )
+    const vRaw = magnitudes[i]
     const v = vRaw / maxV
     const barH = Math.max(1, v * h)
     const x = i * barWidth
@@ -99,11 +98,14 @@ function drawFrame(frame: CanvasFrame) {
     const x1 = Math.floor(x)
     const bw = Math.max(1, Math.floor(barWidth - 0.85))
 
-    // Nice vertical gradient (brighter on top)
-    const grad = ctx.createLinearGradient(0, h - barH, 0, h)
-    grad.addColorStop(0, palette.accent)
-    grad.addColorStop(0.65, palette.accent)
-    grad.addColorStop(1, palette.accentStrong)
+    let grad = gradients[vRaw]
+    if (!grad) {
+      grad = ctx.createLinearGradient(0, h - barH, 0, h)
+      grad.addColorStop(0, palette.accent)
+      grad.addColorStop(0.65, palette.accent)
+      grad.addColorStop(1, palette.accentStrong)
+      gradients[vRaw] = grad
+    }
     ctx.fillStyle = grad
     ctx.fillRect(x1, h - barH, bw, barH)
   }

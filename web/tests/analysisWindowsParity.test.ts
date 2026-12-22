@@ -3,6 +3,7 @@
 // Rust unit-test vectors (48 kHz, [2048, 8192] lanes) so any drift between
 // the generated mirror and the Rust source of truth fails here and in
 // `npm run codegen:check`.
+import { FallbackLanePlanner } from '../src/application/services/fallbackLanePlanner';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -218,4 +219,12 @@ describe('PitchCoreAdapter fallback lane wiring', () => {
     await adapter.process(FRAME, SR, STATS, RANGE);
     expect(fallback.mock.calls.at(-1)?.[0].length).toBe(2_048);
   });
+});
+
+it('uses the bass lane only for long input and follows the tracked target', () => {
+  const planner = new FallbackLanePlanner();
+  expect(planner.select(48000, 16384, 41).windowSamples).toBe(16384);
+  expect(planner.select(48000, 16384, 110).windowSamples).toBe(8192);
+  expect(planner.select(48000, 16384, 440).windowSamples).toBe(2048);
+  expect(planner.select(48000, 8192, 41).windowSamples).toBe(8192);
 });

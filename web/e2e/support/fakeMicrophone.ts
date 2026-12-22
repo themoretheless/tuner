@@ -6,6 +6,7 @@ export interface FakeMicrophoneDevice {
 }
 
 interface FakeMicrophoneOptions {
+  signal?: boolean;
   denyFirstRequest?: boolean;
   devices?: FakeMicrophoneDevice[];
 }
@@ -25,7 +26,7 @@ export async function installFakeMicrophone(
   page: Page,
   options: FakeMicrophoneOptions = {},
 ) {
-  await page.addInitScript(({ denyFirstRequest, initialDevices }) => {
+  await page.addInitScript(({ signal, denyFirstRequest, initialDevices }) => {
     class FakeTrack extends EventTarget {
       getSettings() {
         return {
@@ -55,7 +56,8 @@ export async function installFakeMicrophone(
           disconnect() {},
           fftSize: 2048,
           getFloatTimeDomainData(buffer: Float32Array) {
-            buffer.fill(0);
+            if (!signal) return buffer.fill(0);
+            for (let i = 0; i < buffer.length; i++) buffer[i] = 0.15 * Math.sin(2 * Math.PI * 110 * i / 44100);
           },
           smoothingTimeConstant: 0,
         };
@@ -132,6 +134,7 @@ export async function installFakeMicrophone(
       value: control,
     });
   }, {
+    signal: options.signal ?? false,
     denyFirstRequest: options.denyFirstRequest ?? false,
     initialDevices: options.devices ?? DEFAULT_DEVICES,
   });

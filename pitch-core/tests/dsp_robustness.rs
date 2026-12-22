@@ -318,3 +318,39 @@ fn difficult_but_coherent_e2_frames_remain_detectable() {
         assert_near_e2(frequency);
     }
 }
+
+#[test]
+fn seeded_window_and_signal_fuzz_keeps_frames_finite() {
+    let mut seed = 0x8e13_dad1;
+    let mut engine = TunerEngine::with_config(EngineConfig {
+        analysis_windows: AnalysisWindowSet::new([2048, 8192, BASS_WINDOW_SAMPLES]),
+        ..Default::default()
+    });
+    for case in 0..64 {
+        let length = [511, 512, 2047, 2048, 4096, 8191, 8192, 16384][case % 8];
+        let rate = [44100.0, 48000.0, 96000.0][case % 3];
+        let hz = 30.0 + 400.0 * deterministic_noise(&mut seed).abs();
+        let samples: Vec<_> = (0..length)
+            .map(|i| {
+                let tone = (std::f32::consts::TAU * hz * i as f32 / rate).sin();
+                match (case / 8) % 4 {
+                    0 => 0.0,
+                    1 => deterministic_noise(&mut seed),
+                    2 => tone.signum(),
+                    _ => tone * 0.75 + deterministic_noise(&mut seed) * 0.01,
+                }
+            })
+            .collect();
+        let frame = engine.process(&samples, rate);
+        assert!(
+            frame.confidence.is_finite() && frame.cents.is_finite() && frame.rms.is_finite(),
+            "case {case}"
+        );
+        if let Some(freq) = frame.freq {
+            assert!(
+                freq.is_finite() && freq > 0.0 && freq < rate / 2.0,
+                "case {case}"
+            );
+        }
+    }
+}

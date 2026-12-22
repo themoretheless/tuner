@@ -10,14 +10,13 @@ Problem sources: [recommendation.md](recommendation.md) is the current extract (
 
 Главная рекомендация: не начинать с большого переезда в workspace. Сначала сделать границы реальными внутри текущего проекта, покрыть их тестами, а уже потом физически переносить код.
 
-Актуальный порядок оставшейся работы:
+## Проверенный статус
 
-1. Настроить codesign/notarization для macOS и Authenticode для Windows.
-2. Добавить checksums/SBOM к native release artifacts.
-3. Уменьшить native snapshot allocations: decimated waveform и ограниченный spectrum transport.
-4. Вынести native diagnostics/snapshot preparation из state mutex и добавить drop telemetry аудиопула.
-5. Добавить измерения egui repaint/tessellation/GPU upload на трёх ОС.
-6. Расширить visual regression и DSP fuzzing без создания нового client shell.
+- Для релизов macOS и Windows нужны сертификаты и доступ к нотарификации Apple.
+- В workflow добавлены SHA-256 и CycloneDX для Rust-зависимостей нативного приложения.
+- Снимки ограничены 520 точками волны и 200 отсчётами спектра. Подготовка вынесена из блокировки состояния. Счётчик показывает потери аудиобуферов.
+- Замер egui выполнен на macOS. Для Linux и Windows нужны результаты CI с доступным GPU.
+- Добавлены проверки компоновки Web при ширине 320, 375 и 1280 px и воспроизводимые тесты DSP со случайными входами.
 
 ## Recommendation Matrix
 
@@ -463,16 +462,9 @@ Extend the current manifests with real WAV/SNR cases and failure traces. Keep th
 - Native/WASM/TS fixtures assert cents and confidence contracts; smoothing traces match exactly.
 - Remaining extensions use real WAV/SNR evidence and keep fallback capability differences explicit.
 
-## Recommended Next Commits
+## Release follow-up
 
-1. `Add signed native release gates`
-2. `Publish checksums and SBOM with releases`
-3. `Decimate native waveform snapshots`
-4. `Move native diagnostics outside the state lock`
-5. `Add audio drop and repaint telemetry`
-6. `Add cross-platform native renderer benchmarks`
-
-This sequence attacks the current P0/P1 open items first: replay parity, lifecycle error visibility, realtime safety and core evidence. Application/practice/tuning/settings/output decomposition is complete and should now be preserved rather than repeated.
+Track signing and cross-platform measurements in [PLAN.md](PLAN.md#now--next--later).
 
 ## What Not To Do Next
 

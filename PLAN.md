@@ -5,7 +5,7 @@
 into dependency-ordered milestones with a definition of done. README.md links here.
 
 This is the **single source of truth for execution order**. The other docs stay as references:
-- [recommendation.md](recommendation.md) - current extract (290 open/partial, 104 closed stable `R#` items).
+- [recommendation.md](recommendation.md) - historical extract (stable `R#` items).
 - [TOP-500-backlog.md](TOP-500-backlog.md) - full ranked Top 500 (`M#`) and historical detailed `C#` evidence; revalidate old findings against the status overlay.
 - [ARCHITECTURE.md](ARCHITECTURE.md) - WHAT it should become (layers + Phases 0-7 + 200 ideas). Cited below as `Phase N`.
 - This file - WHEN/IN WHAT ORDER, and how each step is verified.
@@ -148,11 +148,32 @@ Each milestone is independently shippable and verified with `cargo test -p pitch
 
 ---
 
+## Current baseline
+
+Version `0.1.14` is aligned across Cargo, web and version.json. The August counts above are historical.
+
+- M34 — Web mic check measures peak level over three seconds and reuses the active session.
+
+- M56 — Web first-run prompt starts input on explicit action and remembers success or dismissal.
+
+- M38 — Web guide advances after 600 ms within five cents.
+
+- M77 — Web simple mode replaces gauges with a target and directional cue. Chromium checks cover 320, 375 and 1280 px.
+
+Local checks passed for 187 Rust tests, 306 Vitest tests, four release metadata tests and 21 Chromium tests. Rust and WASM share PCM for the first 32 available frames of each of 19 recordings. TypeScript fallback has separate per-recording limits of at least 40% pitch coverage and median absolute error up to 15 cents.
+
+The unsigned macOS arm64 archive passed package verification and SHA-256 validation. Its CycloneDX inventory listed 181 Rust dependencies. The native workflow generates both sidecars after archive verification.
+
+Native render probe on Apple M4 Max (Metal, release, 160 frames) measured p50/p95 in µs. Paint took 37.5/234.8, tessellation 38.8/154.8 and texture submission including wait 1606/9159. These are local samples under load. The probe does not measure full frame latency.
+
 ## Now / Next / Later
 
-- **Now:** newcomer batch B (M34 mic wizard, M56 onboarding, M38 guided tuning, M77 simple mode); optional faster hop on the short lane (cadence still 33 ms everywhere).
-- **Next:** real Apple/Windows signing per RELEASE-SIGNING.md once certificates exist; revisit the two quick-xml build-time exceptions on the next eframe/winit update.
-- **Later:** egui diagnostics presentation localization; extend the window set (16384 for bass, adaptive per-target windows) now that lanes are a set, not a pair.
+- **Blocked:** Linux and Windows render measurements require those runners with a usable graphics adapter. Run the probe in build-egui.yml and check for timings before claiming coverage.
+
+- **Done (Web):** `?fastHop=1` requests a 16 ms minimum interval after a 2048-sample frame. Default 33 ms; actual timing depends on RAF and worker availability.
+- **Blocked:** real Apple/Windows signing per RELEASE-SIGNING.md once certificates exist. Both quick-xml exceptions were removed with wayland-scanner 0.31.11 and quick-xml 0.41.
+- **Done:** egui diagnostic hints have a persistent RU/EN switch. Web `?bass=1` and native `TUNER_BASS=1` enable the adaptive 16384-sample lane.
+- **Blocked:** measuring physical bass latency requires an instrument and live input. Fixture playback checks detection only.
 
 ## Working conventions
 - One concept = one module/file; new modules target < ~200 LOC.

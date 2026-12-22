@@ -13,6 +13,7 @@ const windowsSource = await readFile(resolve(root, 'pitch-core/src/windows.rs'),
 
 const standardWindows = parseWindowArray(windowsSource, 'STANDARD_ANALYSIS_WINDOWS');
 const constants = [
+  ['BASS_WINDOW_SAMPLES', 'bassWindowSamples'],
   ['DEFAULT_WINDOW_SAMPLES', 'defaultWindowSamples'],
   ['HYSTERESIS_CENTS', 'hysteresisCents'],
   ['MIN_LANE_WINDOW_SAMPLES', 'minLaneWindowSamples'],

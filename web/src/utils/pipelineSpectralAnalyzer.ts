@@ -7,6 +7,7 @@ const MAX_NYQUIST_FRACTION = 0.45;
 
 /** Compact spectral diagnostics for the TypeScript fallback path. */
 export class PipelineSpectralAnalyzer {
+  private hann = new Float64Array(0);
   private windowed = new Float32Array(0);
 
   analyze(
@@ -49,11 +50,14 @@ export class PipelineSpectralAnalyzer {
   private prepareWindow(buffer: Float32Array) {
     if (this.windowed.length !== buffer.length) {
       this.windowed = new Float32Array(buffer.length);
+      const denominator = buffer.length - 1;
+      this.hann = new Float64Array(buffer.length);
+      for (let index = 0; index < buffer.length; index += 1) {
+        this.hann[index] = 0.5 - 0.5 * Math.cos((2 * Math.PI * index) / denominator);
+      }
     }
-    const denominator = Math.max(1, buffer.length - 1);
     for (let index = 0; index < buffer.length; index += 1) {
-      const hann = 0.5 - 0.5 * Math.cos((2 * Math.PI * index) / denominator);
-      this.windowed[index] = buffer[index] * hann;
+      this.windowed[index] = buffer[index] * this.hann[index];
     }
   }
 
@@ -82,8 +86,8 @@ function goertzelPower(buffer: Float32Array, sampleRate: number, frequency: numb
   const coefficient = 2 * Math.cos((2 * Math.PI * frequency) / sampleRate);
   let previous = 0;
   let previousPrevious = 0;
-  for (const sample of buffer) {
-    const current = sample + coefficient * previous - previousPrevious;
+  for (let i = 0; i < buffer.length; i += 1) {
+    const current = buffer[i] + coefficient * previous - previousPrevious;
     previousPrevious = previous;
     previous = current;
   }

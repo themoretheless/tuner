@@ -25,8 +25,8 @@ flowchart LR
   subgraph WEB["Web / browser input"]
     WebMic["Microphone"] --> GUM["getUserMedia<br/>mono, EC/NS/AGC off"]
     GUM --> WebSource["MediaStreamAudioSourceNode"]
-    WebSource --> Analyser["AnalyserNode<br/>8192 latest samples"]
-    Analyser --> WebLoop["usePitchLoop<br/>requestAnimationFrame + 33 ms gate"]
+    WebSource --> Analyser["AnalyserNode<br/>8192 samples, bass 16384"]
+    Analyser --> WebLoop["usePitchLoop<br/>requestAnimationFrame + 33 ms, fastHop 16 ms after 2048"]
     File["File/WAV input port"] --> WebLoop
     Synthetic["Synthetic input port"] --> WebLoop
     WebLoop --> QuietGuard["Main-thread RMS / peak quiet guard"]
@@ -39,7 +39,7 @@ flowchart LR
 
   subgraph EGUI["egui native input"]
     EguiMic["Microphone"] --> EguiCpal["cpal callback<br/>mono downmix + bounded queue"]
-    EguiCpal --> EguiWindow["audio-input worker<br/>8192 samples / about 33 ms"]
+    EguiCpal --> EguiWindow["audio-input worker<br/>8192 samples, bass 16384 / about 33 ms"]
     EguiWindow --> EguiEngine["native TunerEngine instance"]
     EguiEngine --> EguiState["egui state snapshot"]
     EguiState --> EguiUi["eframe/egui UI<br/>wgpu renderer"]
@@ -72,7 +72,9 @@ flowchart LR
 - Browser WASM и native egui используют один Rust `TunerEngine`. TypeScript остается аварийным деградированным web fallback: только YIN (общие parity-фикстуры с Rust), собственный config fingerprint и видимый баннер в тюнере.
 - TS-резолюция ноты (`tuningDetectionMachine`) выполняется только для unresolved-кадров; пока кадры приходят resolved из Rust, машина простаивает и сбрасывается на переходах resolved/unresolved.
 - UI не должен знать, как получены samples. Он получает один frame contract и reactive view-model.
-- Web и native egui анализируют окна одной длины: 8192 samples.
+- Web и egui по умолчанию передают 8192 отсчёта. Детектор выбирает для анализа последние 2048 или все 8192 отсчёта. С выбранной струной размер зависит от её частоты, в хроматическом режиме — от состояния трекера.
+- Режим баса (`?bass=1` в Web, `TUNER_BASS=1` в egui) увеличивает входной буфер до 16384 отсчётов и добавляет третье окно анализа.
+- В Web параметр `?fastHop=1` сокращает минимальный интервал до 16 мс после кадра с окном 2048. Фактический интервал зависит от частоты перерисовки и готовности воркера.
 
 ### Offline quality и replay pipeline
 
@@ -243,11 +245,11 @@ PreprocessedFrame = {
 | ID | Блок | Вход | Выход | Текущий владелец |
 | --- | --- | --- | --- | --- |
 | B01 | Browser capture | media constraints, device id | `MediaStream` | `web/src/composables/useAudioInput.ts` |
-| B02 | Browser window | audio stream | latest 8192 mono samples | `AnalyserNode` in `useAudioInput.ts` |
-| B03 | Browser scheduler | frame source, wall clock | at most one worker request per 33 ms | `web/src/composables/usePitchLoop.ts` |
+| B02 | Browser window | audio stream | 8192 mono samples, 16384 in bass mode | `AnalyserNode` in `useAudioInput.ts` |
+| B03 | Browser scheduler | frame source, wall clock | 33 ms minimum, 16 ms with fastHop after a 2048-sample frame | `web/src/composables/usePitchLoop.ts` |
 | B04 | Worker transport | transferable sample buffer + context | backend result + recycled buffer | `web/src/workers/pitchWorker.ts` |
 | B05 | egui native capture | cpal interleaved samples | recycled mono chunks | `audio-input/src/lib.rs` |
-| B06 | egui native window/scheduler | chunks | latest 8192-sample window about every 33 ms | `audio-input/src/lib.rs` |
+| B06 | egui native window/scheduler | chunks | 8192 samples (bass 16384) about every 33 ms | `audio-input/src/lib.rs` |
 | B07a | Raw level | audio window | raw RMS + display level | `pitch-core/src/signal.rs` |
 | B07b | Gate statistics | audio window | centered RMS + peak | `pitch-core/src/signal.rs` |
 | B07c | Detector centering | audio window | centered scratch + repeated RMS/peak | `pitch-core/src/dsp/detector.rs` |
@@ -267,8 +269,9 @@ PreprocessedFrame = {
 
 | Участок | Текущее значение | При 48 kHz | При 44.1 kHz |
 | --- | ---: | ---: | ---: |
-| Web analysis window | 8192 samples | 170.7 ms | 185.8 ms |
-| Native egui analysis window | 8192 samples | 170.7 ms | 185.8 ms |
+| Короткое окно Web и egui | 2048 samples | 42.7 ms | 46.4 ms |
+| Стандартное длинное окно | 8192 samples | 170.7 ms | 185.8 ms |
+| Дополнительное басовое окно | 16384 samples | 341.3 ms | 371.5 ms |
 | Номинальный detection cadence | 33 ms | около 30 fps | около 30 fps |
 | Acquire новой стабильной частоты | 2 frames | около 33-66 ms после появления подходящего окна | то же |
 | Подтверждение octave correction | 2 frames | около 33 ms дополнительного ожидания | то же |
@@ -277,7 +280,7 @@ PreprocessedFrame = {
 | Detector dropout hold | до 6 frames | около 198 ms | около 198 ms |
 | Web quiet display hold | 8 animation frames | около 133 ms при 60 Hz | зависит от refresh rate |
 
-Analysis window является ретроспективным интервалом, а frame rules частично перекрываются. Эти числа нельзя просто сложить и назвать latency. Фактическую задержку нужно измерять от sample index onset до первого стабильного `DetectionFrame`, отдельно для web и native egui.
+Пересчёт кадров в миллисекунды в таблице предполагает стандартный интервал 33 мс. Окно анализа является ретроспективным интервалом, а frame rules частично перекрываются. Эти числа нельзя просто сложить и назвать latency. Фактическую задержку нужно измерять от sample index onset до первого стабильного `DetectionFrame`, отдельно для web и native egui.
 
 ## 5. Где искать ошибку `E2 около 82 Hz -> E3 около 165 Hz`
 

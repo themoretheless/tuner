@@ -1,3 +1,4 @@
+import { BASS_WINDOW } from '../../domain/analysisWindows';
 import type { Ref } from 'vue';
 import { useAudioInput } from '../../composables/useAudioInput';
 import { useFileAudioInput } from '../../composables/useFileAudioInput';
@@ -11,9 +12,11 @@ interface TunerInputSetOptions {
 }
 
 export function useTunerInputSet(options: TunerInputSetOptions) {
+  const size = typeof location !== 'undefined' && new URLSearchParams(location.search).get('bass') === '1'
+    ? BASS_WINDOW : undefined;
   return {
-    file: useFileAudioInput(),
-    synthetic: useSyntheticAudioInput(options.syntheticFixture),
-    web: useAudioInput(options.selectedInputDeviceId),
+    file: useFileAudioInput(size),
+    synthetic: useSyntheticAudioInput(options.syntheticFixture, size),
+    web: useAudioInput(options.selectedInputDeviceId, size),
   } satisfies TunerInputSet;
 }

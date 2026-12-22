@@ -27,6 +27,8 @@ export function decodeWav(buffer: ArrayBuffer): DecodedWav {
     const chunkLength = view.getUint32(offset + 4, true);
     const payloadOffset = offset + 8;
     if (payloadOffset + chunkLength > view.byteLength) {
+      // Some recorders leave an incomplete metadata trailer after usable PCM.
+      if (format && dataOffset >= 0 && ['LIST', 'JUNK', 'fact'].includes(chunkId)) break;
       throw new Error(`Invalid WAV: truncated ${chunkId || 'unknown'} chunk`);
     }
     if (chunkId === 'fmt ') format = readFormat(view, payloadOffset, chunkLength);

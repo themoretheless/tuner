@@ -3,7 +3,7 @@
 // the settled track, longest lane before the first lock) using the canonical
 // window set from domain/analysisWindows. Kept separate from
 // FallbackPitchProcessor to stay inside the module-size budget.
-import { AnalysisLaneSelector } from '../../domain/analysisWindows';
+import { AnalysisLaneSelector, BASS_WINDOW, BASS_WINDOWS } from '../../domain/analysisWindows';
 import type { FrameContext } from '../../types/frames';
 import type { PitchGuidance } from '../../utils/pitch';
 
@@ -20,7 +20,7 @@ export interface FallbackLanePlan {
 export class FallbackLanePlanner {
   private contextKey = '';
   private guidance: PitchGuidance | undefined;
-  private readonly lanes = new AnalysisLaneSelector();
+  private lanes = new AnalysisLaneSelector();
 
   get pitchGuidance() {
     return this.guidance;
@@ -52,6 +52,10 @@ export class FallbackLanePlanner {
     frameSamples: number,
     trackedFrequency: number | null,
   ): FallbackLanePlan {
+    const bass = frameSamples >= BASS_WINDOW;
+    if (bass !== (this.lanes.windows[this.lanes.longestLaneIndex] === BASS_WINDOW)) {
+      this.lanes = new AnalysisLaneSelector(bass ? BASS_WINDOWS : undefined);
+    }
     const laneIndex = this.lanes.selectLane(
       sampleRate,
       this.guidance?.selectedFrequency,

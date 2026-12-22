@@ -21,23 +21,46 @@ pub(crate) struct TunerViewState {
     pub(crate) note: Option<String>,
     pub(crate) sample_rate: f32,
     pub(crate) spectrum: Arc<[f32]>,
+    pub(crate) source_bins: usize,
     pub(crate) waveform: Arc<[f32]>,
 }
 
 impl TunerViewState {
-    pub(crate) fn apply(&mut self, frame: DetectionFrame, waveform: &[f32], sample_rate: f32) {
-        self.cents = frame.cents;
-        self.confidence = normalized_ratio(frame.confidence);
-        self.diagnostics = signal_health_codes(waveform, sample_rate);
-        self.error = None;
-        self.frame_id = self.frame_id.wrapping_add(1);
-        self.frequency = frame.freq;
-        self.is_power = frame.is_power;
-        self.level = normalized_ratio(frame.level);
-        self.note = Some(frame.note);
-        self.sample_rate = sample_rate;
-        self.spectrum = frame.spectrum.into();
-        self.waveform = Arc::from(waveform);
+    pub(crate) fn prepare(frame: DetectionFrame, waveform: &[f32], sample_rate: f32) -> Self {
+        // One sample per horizontal pixel at the plot's maximum width.
+        let points = waveform.len().min(520);
+        let preview = if points == waveform.len() {
+            Arc::from(waveform)
+        } else {
+            (0..points)
+                .map(|i| waveform[i * (waveform.len() - 1) / (points - 1)])
+                .collect()
+        };
+        Self {
+            cents: frame.cents,
+            confidence: normalized_ratio(frame.confidence),
+            diagnostics: signal_health_codes(waveform, sample_rate),
+            frequency: frame.freq,
+            is_power: frame.is_power,
+            level: normalized_ratio(frame.level),
+            note: Some(frame.note),
+            sample_rate,
+            source_bins: frame.spectrum.len(),
+            spectrum: Arc::from(&frame.spectrum[..frame.spectrum.len().min(200)]),
+            waveform: preview,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn publish(&mut self, mut next: Self) -> Self {
+        next.frame_id = self.frame_id.wrapping_add(1);
+        next.backend_diagnostics = std::mem::take(&mut self.backend_diagnostics);
+        std::mem::replace(self, next)
+    }
+
+    #[cfg(test)]
+    fn apply(&mut self, frame: DetectionFrame, waveform: &[f32], sample_rate: f32) {
+        self.publish(Self::prepare(frame, waveform, sample_rate));
     }
 
     pub(crate) fn clear_detection(&mut self) {
@@ -49,6 +72,7 @@ impl TunerViewState {
         self.is_power = false;
         self.level = 0.0;
         self.note = None;
+        self.source_bins = 0;
         self.spectrum = Arc::default();
         self.waveform = Arc::default();
     }
@@ -105,6 +129,26 @@ mod tests {
 
         assert_eq!(state.confidence, 0.0);
         assert_eq!(state.level, 1.0);
+    }
+
+    #[test]
+    fn preview_preserves_fft_scale_and_checks_full_signal() {
+        let mut samples = vec![0.0; 8192];
+        samples[1] = 1.0;
+        let state = TunerViewState::prepare(
+            DetectionFrame {
+                spectrum: vec![0.5; 512],
+                ..Default::default()
+            },
+            &samples,
+            48000.0,
+        );
+        assert_eq!(state.waveform.len(), 520);
+        assert_eq!(state.source_bins, 512);
+        assert_eq!(state.spectrum.len(), 200);
+        assert!(state
+            .diagnostics
+            .contains(&crate::diagnostics::SIGNAL_CLIPPING));
     }
 
     #[test]
@@ -189,7 +233,15 @@ mod tests {
 
             assert_eq!(state.frame_id, processed_frames as u64);
             assert_eq!(state.sample_rate, sample_rate);
-            assert_eq!(state.waveform.len(), contract.window_samples);
+            assert_eq!(state.waveform.len(), contract.window_samples.min(520));
+            let start = (processed_frames - 1) * hop_samples;
+            for (index, sample) in state.waveform.iter().enumerate() {
+                assert_eq!(
+                    *sample,
+                    samples[start
+                        + index * (contract.window_samples - 1) / (state.waveform.len() - 1)]
+                );
+            }
             assert!(published_frames > 0, "{} never acquired", replay_case.id);
         }
     }

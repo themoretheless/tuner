@@ -32,7 +32,9 @@ import {
   type PitchAnalysis,
   type SignalStats,
 } from '../utils/pitch';
-const PITCH_DETECT_INTERVAL_MS = 33;
+export function detectionIntervalMs(windowSamples: number, fastHop: boolean) {
+  return fastHop && windowSamples === 2048 ? 16 : 33;
+}
 const PITCH_WORKER_TIMEOUT_MS = 1_500;
 
 // Signal-health (silent/clipping/DC/hum) is computed at a low cadence: the
@@ -76,9 +78,12 @@ export function usePitchLoop(
 
   let contextRevision = 0;
   let rafId: number | null = null;
+  const fastHop = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fastHop') === '1';
   let lastPitchDetectAt = 0;
   let pitchWorker: Worker | null = null;
-  let workerDisabled = false;
+  let workerFailures = 0;
+  let retryAt = 0;
+  let workerReady = false;
   let pendingPitchRequestId: number | null = null;
   let pendingPitchStartedAt: number | null = null;
   let pipelineRevision = 0;
@@ -97,20 +102,23 @@ export function usePitchLoop(
   const wasmModuleUrl = resolvePitchCoreModuleUrl();
 
   function ensurePitchWorker() {
-    if (workerDisabled || typeof Worker === 'undefined') return null;
+    if (performance.now() < retryAt || typeof Worker === 'undefined') return null;
     if (pitchWorker) return pitchWorker;
 
     let worker: Worker;
     try {
       worker = new Worker(new URL('../workers/pitchWorker.ts', import.meta.url), { type: 'module' });
     } catch {
-      workerDisabled = true;
+      retryAt = Infinity;
       return null;
     }
     pitchWorker = worker;
+    workerReady = false;
     sentContextRevision = -1;
     sentPipelineRevision = -1;
     worker.onmessage = (event: MessageEvent<PitchWorkerResponse>) => {
+      if (pitchWorker !== worker) return;
+      workerReady = true;
       workerTransferBuffer = event.data.buffer;
       if (event.data.id !== pendingPitchRequestId) return;
       pendingPitchRequestId = null;
@@ -144,17 +152,12 @@ export function usePitchLoop(
   }
 
   function disablePitchWorker() {
-    workerDisabled = true;
-    pitchWorker?.terminate();
-    pitchWorker = null;
-    pendingPitchRequestId = null;
-    pendingPitchStartedAt = null;
-    sentContextRevision = -1;
-    sentPipelineRevision = -1;
-    workerTransferBuffer = null;
+    // Two fresh WASM workers, then a dedicated TS worker before going inline.
+    workerFailures += 1;
+    retryAt = workerFailures > 3 ? Infinity : performance.now() + 500 * 2 ** (workerFailures - 1);
+    disposePitchWorker();
     detectorBackend.value = 'typescript';
     frameSemantics.value = 'unresolved';
-    pitchRequestId += 1;
   }
 
   function disposePitchWorker() {
@@ -253,7 +256,8 @@ export function usePitchLoop(
       }
     } else {
       quietTicks = 0;
-      if (now - lastPitchDetectAt >= PITCH_DETECT_INTERVAL_MS) {
+      const interval = detectionIntervalMs(detectionFrame.value.pipeline.windowSamples, fastHop);
+      if (now - lastPitchDetectAt >= interval) {
         lastPitchDetectAt = now;
         requestPitchDetection(frame, stats);
       }
@@ -271,7 +275,7 @@ export function usePitchLoop(
       const pendingFor = pendingPitchStartedAt == null
         ? 0
         : performance.now() - pendingPitchStartedAt;
-      if (pendingFor < PITCH_WORKER_TIMEOUT_MS) return;
+      if (pendingFor < (workerReady ? PITCH_WORKER_TIMEOUT_MS : 5_000)) return;
       disablePitchWorker();
     }
     const worker = ensurePitchWorker();
@@ -317,7 +321,7 @@ export function usePitchLoop(
           maxAbs: stats.maxAbs,
         },
         timebase: frame.timebase,
-        wasmModuleUrl,
+        wasmModuleUrl: workerFailures >= 3 ? '' : wasmModuleUrl,
       } satisfies PitchWorkerRequest, [buffer]);
       if (shouldSendContext) sentContextRevision = contextRevision;
       if (shouldSendPipeline) sentPipelineRevision = pipelineRevision;
@@ -338,6 +342,9 @@ export function usePitchLoop(
 
   function start() {
     if (rafId != null) return;
+    if (workerFailures) disposePitchWorker();
+    workerFailures = 0;
+    retryAt = 0;
     lastPitchDetectAt = 0;
     rafId = requestAnimationFrame(tick);
   }

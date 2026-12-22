@@ -91,6 +91,25 @@ fn goertzel_amplitude(samples: &[f32], sample_rate: f32, frequency: f32) -> f32 
 
 /// Short actionable hint for a stable diagnostic code (egui has no l10n
 /// layer; the web shell renders localized hints for the same codes).
+pub(crate) fn localized_hint(code: &str, russian: bool) -> &'static str {
+    if !russian {
+        return diagnostic_hint(code);
+    }
+    match code {
+        SIGNAL_SILENT => "Нет сигнала. Проверьте вход и усиление",
+        SIGNAL_CLIPPING => "Перегрузка. Уменьшите громкость входа",
+        SIGNAL_DC_OFFSET => "Постоянное смещение. Проверьте кабель и разъём",
+        SIGNAL_HUM => "Сетевой фон. Отойдите от источника помех и проверьте заземление",
+        BACKEND_STREAM_LOST => "Поток прерван. Восстанавливаем подключение…",
+        BACKEND_RECOVERY_ATTEMPTED => "Подключаем аудиовход заново…",
+        BACKEND_RECOVERY_SUCCEEDED => "Аудиовход снова подключён",
+        BACKEND_RECOVERY_FAILED => {
+            "Не удалось восстановить вход. Подключите устройство и перезапустите прослушивание"
+        }
+        _ => "Проверьте код диагностики",
+    }
+}
+
 pub(crate) fn diagnostic_hint(code: &str) -> &'static str {
     match code {
         SIGNAL_SILENT => "no input signal — check the input and gain",
@@ -112,6 +131,24 @@ mod tests {
     use super::*;
 
     const SAMPLE_RATE: f32 = 48_000.0;
+
+    #[test]
+    fn all_known_hints_have_two_languages() {
+        for code in [
+            SIGNAL_SILENT,
+            SIGNAL_CLIPPING,
+            SIGNAL_DC_OFFSET,
+            SIGNAL_HUM,
+            BACKEND_STREAM_LOST,
+            BACKEND_RECOVERY_ATTEMPTED,
+            BACKEND_RECOVERY_SUCCEEDED,
+            BACKEND_RECOVERY_FAILED,
+        ] {
+            assert_ne!(localized_hint(code, true), localized_hint("", true));
+            assert_ne!(localized_hint(code, false), localized_hint("", false));
+            assert_ne!(localized_hint(code, true), localized_hint(code, false));
+        }
+    }
 
     #[test]
     fn silence_reports_signal_silent() {

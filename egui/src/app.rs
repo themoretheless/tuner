@@ -1,5 +1,5 @@
 use crate::audio::AudioManager;
-use crate::diagnostics::diagnostic_hint;
+use crate::diagnostics::{diagnostic_hint, localized_hint, BACKEND_RECOVERY_FAILED};
 use crate::state::{SharedTunerState, TunerViewState};
 use crate::visualization::VisualizationHistory;
 use eframe::egui;
@@ -14,6 +14,7 @@ pub(crate) struct App {
     audio: AudioManager,
     engine: Arc<Mutex<TunerEngine>>,
     listening: bool,
+    russian_hints: bool,
     show_spectrum: bool,
     state: SharedTunerState,
     tuning_index: usize,
@@ -30,12 +31,21 @@ impl Default for App {
             engine: Arc::new(Mutex::new(TunerEngine::with_config(EngineConfig {
                 // Canonical dual-lane layout (fast 2048 + full-frame 8192),
                 // same as every other shipped host.
-                analysis_windows: AnalysisWindowSet::standard(),
+                analysis_windows: if crate::audio::bass_enabled() {
+                    AnalysisWindowSet::new(
+                        pitch_core::STANDARD_ANALYSIS_WINDOWS
+                            .into_iter()
+                            .chain([pitch_core::BASS_WINDOW_SAMPLES]),
+                    )
+                } else {
+                    AnalysisWindowSet::standard()
+                },
                 spectrum_bins: 0,
                 tuning: tunings.first().cloned(),
                 ..EngineConfig::default()
             }))),
             listening: false,
+            russian_hints: false,
             show_spectrum: false,
             state: Arc::new(Mutex::new(TunerViewState::default())),
             tuning_index: 0,
@@ -48,6 +58,7 @@ impl Default for App {
 impl App {
     pub(crate) fn restore(&mut self, storage: Option<&dyn eframe::Storage>) {
         let Some(storage) = storage else { return };
+        self.russian_hints = parse_bool(storage, "russian_hints");
         self.a4 = parse_or(storage, "a4", self.a4).clamp(420.0, 460.0);
         self.tuning_index = parse_or(storage, "tuning_index", parse_or(storage, "t_idx", 0_usize))
             .min(self.tunings.len().saturating_sub(1));
@@ -187,27 +198,35 @@ impl App {
                 .desired_width(ui.available_width().min(260.0)),
         );
         if let Some(error) = &state.error {
-            ui.colored_label(egui::Color32::from_rgb(248, 113, 113), error);
+            let text = if error == diagnostic_hint(BACKEND_RECOVERY_FAILED) {
+                localized_hint(BACKEND_RECOVERY_FAILED, self.russian_hints)
+            } else {
+                error.as_str()
+            };
+            ui.colored_label(egui::Color32::from_rgb(248, 113, 113), text);
         }
-        // Typed signal-quality watchdog. The native UI shows the stable code
-        // plus a short actionable hint.
-        // TODO(presentation): localize hints when egui gets a l10n layer.
-        for code in &state.diagnostics {
+        let drops = audio_input::dropped_input_chunks();
+        if drops > 0 {
+            let label = if self.russian_hints {
+                "Потеряно блоков с запуска"
+            } else {
+                "Input blocks lost since launch"
+            };
+            ui.small(format!("{label}: {drops}"));
+        }
+        for code in state.diagnostics.iter().chain(&state.backend_diagnostics) {
             ui.colored_label(
                 egui::Color32::from_rgb(234, 179, 8),
-                format!("⚠ {} — {}", code, diagnostic_hint(code)),
-            );
-        }
-        // Stream-loss recovery telemetry from audio-input.
-        for code in &state.backend_diagnostics {
-            ui.colored_label(
-                egui::Color32::from_rgb(234, 179, 8),
-                format!("⚠ {} — {}", code, diagnostic_hint(code)),
+                format!("⚠ {} — {}", code, localized_hint(code, self.russian_hints)),
             );
         }
     }
 
     fn draw_controls(&mut self, ui: &mut egui::Ui, context: &egui::Context) {
+        ui.checkbox(
+            &mut self.russian_hints,
+            "Подсказки на русском / Russian hints",
+        );
         let previous_tuning = self.tuning_index;
         egui::ComboBox::from_label("Tuning")
             .selected_text(
@@ -363,6 +382,7 @@ impl eframe::App for App {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        storage.set_string("russian_hints", self.russian_hints.to_string());
         storage.set_string("a4", self.a4.to_string());
         storage.set_string("tuning_index", self.tuning_index.to_string());
         storage.set_string("show_spectrum", self.show_spectrum.to_string());

@@ -108,6 +108,15 @@ export function useTunerSession(options: TunerSessionOptions) {
     return isDiagnosableAudioInputPort(port) ? port.inputDiagnostics.value : null;
   });
 
+  const status = computed(() => {
+    const state = lifecycleSnapshot.value.status;
+    if (adapterError.value && state !== 'idle' && state !== 'stopping') return 'error';
+    return state;
+  });
+  const isListening = computed(() => status.value === 'listening' && adapterIsListening(
+    lifecycleSnapshot.value.activeBackend,
+  ));
+
   // Unified typed user-facing diagnostics for microphone failures, processing
   // warnings and signal health measured in the pitch loop.
   const diagnostics = computed<TunerDiagnostic[]>(() => {
@@ -128,15 +137,6 @@ export function useTunerSession(options: TunerSessionOptions) {
     }
     return result;
   });
-
-  const status = computed(() => {
-    const state = lifecycleSnapshot.value.status;
-    if (adapterError.value && state !== 'idle' && state !== 'stopping') return 'error';
-    return state;
-  });
-  const isListening = computed(() => status.value === 'listening' && adapterIsListening(
-    lifecycleSnapshot.value.activeBackend,
-  ));
 
   const volume = computed(() => detectionFrame.value.level);
 

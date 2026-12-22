@@ -799,11 +799,11 @@ Verified closed master items: **M1, M2, M3, M5, M6, M7, M11, M13, M22, M24, M25,
 | M31 | P2 | 58 | r2:a11y-deep | Shape/texture redundancy so in-tune state never relies on color alone | WCAG non-color-reliance; trivial and broadly useful. |
 | M32 | P2 | 58 | r2:dx-quality | Property-based test for frequencyToNote round-trip across A4 sweep | Deterministic Rust/TS sweeps cover A4, MIDI, cents, temperament and transpose. [DONE 2026-07-11] |
 | M33 | P2 | 58 | r2:dx-quality | cargo-deny + npm audit supply-chain gate with committed advisory baseline | Blocks vulnerable deps in CI cheaply. |
-| M34 | P2 | 58 | r3:observability-reliability | "Test My Mic" self-diagnostic wizard with pass/fail panel | Cuts the #1 support cause (no signal) before it becomes a bug report. |
+| M34 | P2 | 58 | r3:observability-reliability | "Test My Mic" self-diagnostic wizard with pass/fail panel | Cuts the #1 support cause (no signal) before it becomes a bug report. **[DONE Web]** |
 | M35 | P2 | 57 | r2:dx-quality | Vitest fake-mic harness driving useTuner via scripted AnalyserNode stub | Deterministic frontend tuner-logic testing. |
 | M36 | P2 | 57 | r3:observability-reliability | Mic-signal sanity watchdog (silent / clipping / DC-stuck warnings) | Proactively tells users why detection is wrong before they blame the app. |
 | M37 | P2 | 56 | r1:review | aria-live for note and cents |  |
-| M38 | P2 | 56 | r1:review | auto-advance string-by-string guided tuning |  |
+| M38 | P2 | 56 | r1:review | auto-advance string-by-string guided tuning | **[DONE Web]** |
 | M39 | P2 | 56 | r1:review | fix CentsHistory deep watcher | [DONE 2026-07-11] |
 | M40 | P2 | 56 | r1:review | bound MPM NSDF tau range | [DONE 2026-07-11] |
 | M41 | P2 | 56 | r1:review | chromatic auto-detect mode | [DONE 2026-07-11] |
@@ -821,7 +821,7 @@ Verified closed master items: **M1, M2, M3, M5, M6, M7, M11, M13, M22, M24, M25,
 | M53 | P3 | 54 | r2:algorithms | Gaussian-window interpolation on log-magnitude FFT peaks (Jacobsen/Quinn) | Sub-bin frequency accuracy from existing FFT. |
 | M54 | P3 | 54 | r3:observability-reliability | Stale-PWA / update-available checker against version.json | Stops users getting stuck on cached old builds. |
 | M55 | P3 | 54 | r4:perf-bundle | Cap maxTau by selected-string frequency to shorten YIN | When string chosen, narrow lag range, fewer CMNDF iterations. |
-| M56 | P3 | 53 | r1:review | first-run onboarding + mic priming |  |
+| M56 | P3 | 53 | r1:review | first-run onboarding + mic priming | **[DONE Web]** |
 | M57 | P3 | 52 | r1:review | cache Spectrum gradients |  |
 | M58 | P3 | 52 | r1:review | collapsible settings sidebar on mobile |  |
 | M59 | P3 | 52 | r1:review | build script copies WASM to unserved dir | [DONE 2026-07-11] |
@@ -842,7 +842,7 @@ Verified closed master items: **M1, M2, M3, M5, M6, M7, M11, M13, M22, M24, M25,
 | M74 | P3 | 50 | r1:review | auto-detected string highlight + spring needle |  |
 | M75 | P3 | 50 | r1:review | maskable PNG icons 192/512 |  |
 | M76 | P3 | 50 | r2:algorithms | wasm-SIMD f32x4 vectorization of YIN difference and MPM NSDF inner loops | Headroom to run fusion/multi-window without CPU cost. |
-| M77 | P3 | 50 | r2:a11y-deep | Cognitive-load Simple Mode: target note + big up/down arrow only | Removes clutter for beginners and cognitive accessibility. |
+| M77 | P3 | 50 | r2:a11y-deep | Cognitive-load Simple Mode: target note + big up/down arrow only | Removes clutter for beginners and cognitive accessibility. **[DONE Web]** |
 | M78 | P3 | 50 | r2:dx-quality | Synthetic harmonic-stack generator with controllable inharmonicity B-coefficient | Realistic test signals for the whole suite. |
 | M79 | P3 | 50 | r2:algorithms | Real-cepstrum quefrency cross-check gating the YIN result | Independent octave/voicing sanity check. |
 | M80 | P3 | 50 | r2:native-os | Power/idle-aware stream suspension on display sleep and app hide | Saves battery when not actively tuning. |

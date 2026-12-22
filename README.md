@@ -36,10 +36,10 @@
 - Web application разделён на framework-independent use cases и явные value contracts в `application/`, UI-facing port contracts в `app/ports/` и Vue-реализации в `adapters/vue/`. Stateful target/hysteresis вычисления заменены явной доменной detection machine; общий `TunerApplicationServices` и вывод типов портов через concrete-factory `ReturnType` удалены. 124-строчный composition adapter только связывает эти части и создаёт input/output/settings adapters. Один `AudioOutputPort` владеет resumed Web Audio context, mixer и отменяемыми scopes; метроном планируется по аудиочасам.
 - Web/synthetic/file adapters реализуют один TS `AudioInputPort`; интерактивный WAV-вход декодирует PCM/float без browser resampling, публикует sample-indexed окна и проходит общий session pipeline.
 - `useTunerApplication` является composition root и внедряет типизированный `TunerInputSet` в session; lifecycle больше не создаёт конкретные web/file/synthetic adapters. Worker и main-thread fallback используют общий stateful processor и единый protocol contract.
-- Spectrum не считается, когда скрыт; native UI публикует immutable `Arc` snapshots. Следующая оптимизация — decimated waveform, меньше spectrum bins и подготовка diagnostics/snapshots вне state mutex.
-- Лицензированный корпус из 19 реальных WAV покрывает guitar, bass, ukulele, violin и voice и блокирует CI, включая SNR-сетку 30/20/10 дБ (57/57), reverb-сетку RT60 0.3/0.8/1.5 (57/57), criterion hot-path benchmarks и restart soak. Не хватает более широких visual regression, DSP fuzzing и native renderer telemetry на трёх ОС.
+- Native публикует до 520 точек волны и до 200 значений спектра. Подготовка и диагностика полного сигнала идут до захвата mutex. Потери очереди видны в egui.
+- Лицензированный корпус из 19 реальных WAV покрывает guitar, bass, ukulele, violin и voice и блокирует CI, включая SNR-сетку 30/20/10 дБ (57/57), reverb-сетку RT60 0.3/0.8/1.5 (57/57), criterion hot-path benchmarks и restart soak. Замеры рендера egui есть для macOS. Остаётся проверить Windows и Linux.
 - На вкладке Algorithm работают live route, составная уверенность с реальным разбросом окон, отпечаток конфигурации, диагностика обработки микрофона, предупреждение о конкурирующей струне, decision timeline, freeze/replay inspector, harmonic/octave/noise views, latency budget, virtual bypass и baseline A/B overlay. Debug capture пишет тот же PCM, который анализирует AudioWorklet, и выгружает mono PCM16 WAV + JSON v2 с sample timebase/SHA-256. Rust replay v2 и общий лицензированный контракт сравнивают native Rust/browser WASM кадры и проверяют egui view projection; mic self-test и общая typed error taxonomy остаются открытыми.
-- Release hardening (codesign/notarization, Authenticode, checksums и SBOM) остаётся открытым.
+- Для нативных архивов CI формирует SHA-256 и CycloneDX. Подпись и нотарификация требуют сертификатов.
 
 Фактическая блок-схема определения высоты, внутренний decision flow и целевой модульный pipeline: [TUNER-PIPELINE.md](TUNER-PIPELINE.md).
 
@@ -58,6 +58,10 @@
 Текущий gate на 2026-08-04: 286 Vitest-тестов, 12 Playwright flows, workspace fmt/clippy/tests, production Vue/WASM build, native egui tests, zero-network scan и native/WASM replay parity. Лицензированный corpus `19/19`, SNR-сетка `57/57` и reverb-сетка `57/57` остаются blocking quality evidence.
 
 ## Возможности
+
+- При первом запуске Web объясняет, как включить микрофон. «Проверить микрофон» измеряет уровень три секунды и оставляет прослушивание включённым.
+- «Настроить по порядку» выбирает следующую струну после 600 мс стабильного попадания в пределах пяти центов. Простой режим заменяет шкалы крупной нотой и стрелкой.
+- Для баса откройте Web с `?bass=1` или запустите egui с `TUNER_BASS=1`. К окнам 2048/8192 добавится 16384. Это увеличивает начальную задержку. В Web `?fastHop=1` сокращает минимальную паузу для короткого окна с 33 до 16 мс. Комбинация — `?bass=1&fastHop=1`.
 
 - Современный алгоритм **YIN** (высокая точность)
 - Поддержка нескольких строев (Standard, Drop D, DADGAD, Open G, Open D + свои)
@@ -237,13 +241,13 @@ CLI принимает PCM WAV или raw `f32le`, использует тот �
 
 Для расследования отдельного capture команда `cargo run --release -p pitch-core --example trace -- capture.wav --json` выгружает versioned sample-indexed envelope с config, candidates, gate/arbitration/hold/tracker и результатом каждого окна.
 
-## Следующие улучшения (рекомендуемые)
+## Проверки и следующие улучшения
 
 - Протянуть аналогичный output-audio capability contract в egui только при работе над реальным cross-platform playback, не связывая platform adapters напрямую.
-- Локализовать native egui diagnostics presentation; web typed diagnostics уже готовы.
-- Расширить visual-regression suites и DSP fuzzing; criterion/soak/SNR/reverb gates уже выполнены.
-- Расширить автоматический exact-PCM replay с трёх лицензированных captures на весь corpus и явно зафиксировать допустимую деградацию TypeScript fallback.
-- Закрыть release hardening: signing/notarization, Authenticode, checksums и SBOM.
+- Для восьми подсказок диагностики egui доступен сохраняемый переключатель RU/EN.
+- Компоновка простого режима проверяется на ширинах 320, 375 и 1280 px. Для DSP добавлены 64 комбинации сигнала, шума и длины буфера.
+- Для всех 19 WAV сравниваем Rust и браузерный WASM на одинаковом PCM до 32 кадров на запись. Для TypeScript проверяем отдельно каждую запись. Частота должна определяться минимум в 40% кадров, медианная абсолютная ошибка должна быть не больше 15 центов.
+- Для выпуска подписанных сборок нужны Developer ID, нотарификация и Authenticode.
 
 ---
 
@@ -327,11 +331,11 @@ Verified master closures: **M1, M2, M3, M5, M6, M7, M11, M13, M22, M24, M25, M26
 | M31 | P2 | a11y-deep | Shape/texture redundancy so in-tune state never relies on color alone | WCAG non-color-reliance; trivial and broadly useful. |
 | M32 | P2 | dx-quality | Property-based test for frequencyToNote round-trip across A4 sweep | Deterministic Rust/TS sweeps cover A4, MIDI, cents, temperament and transpose. [DONE 2026-07-11] |
 | M33 | P2 | dx-quality | cargo-deny + npm audit supply-chain gate with committed advisory baseline | Blocks vulnerable deps in CI cheaply. |
-| M34 | P2 | observability-reliability | "Test My Mic" self-diagnostic wizard with pass/fail panel | Cuts the #1 support cause (no signal) before it becomes a bug report. |
+| M34 | P2 | observability-reliability | "Test My Mic" self-diagnostic wizard with pass/fail panel | Cuts the #1 support cause (no signal) before it becomes a bug report. **[DONE Web]** |
 | M35 | P2 | dx-quality | Vitest fake-mic harness driving useTuner via scripted AnalyserNode stub | Deterministic frontend tuner-logic testing. |
 | M36 | P2 | observability-reliability | Mic-signal sanity watchdog (silent / clipping / DC-stuck warnings) | Proactively tells users why detection is wrong before they blame the app. |
 | M37 | P2 | review | aria-live for note and cents |  |
-| M38 | P2 | review | auto-advance string-by-string guided tuning |  |
+| M38 | P2 | review | auto-advance string-by-string guided tuning | **[DONE Web]** |
 | M39 | P2 | review | fix CentsHistory deep watcher | [DONE 2026-07-11] |
 | M40 | P2 | review | bound MPM NSDF tau range | [DONE 2026-07-11] |
 | M41 | P2 | review | chromatic auto-detect mode | [DONE 2026-07-11] |
@@ -349,7 +353,7 @@ Verified master closures: **M1, M2, M3, M5, M6, M7, M11, M13, M22, M24, M25, M26
 | M53 | P3 | algorithms | Gaussian-window interpolation on log-magnitude FFT peaks (Jacobsen/Quinn) | Sub-bin frequency accuracy from existing FFT. |
 | M54 | P3 | observability-reliability | Stale-PWA / update-available checker against version.json | Stops users getting stuck on cached old builds. |
 | M55 | P3 | perf-bundle | Cap maxTau by selected-string frequency to shorten YIN | When string chosen, narrow lag range, fewer CMNDF iterations. |
-| M56 | P3 | review | first-run onboarding + mic priming |  |
+| M56 | P3 | review | first-run onboarding + mic priming | **[DONE Web]** |
 | M57 | P3 | review | cache Spectrum gradients |  |
 | M58 | P3 | review | collapsible settings sidebar on mobile |  |
 | M59 | P3 | review | build script copies WASM to unserved dir | [DONE 2026-07-11] |
@@ -370,7 +374,7 @@ Verified master closures: **M1, M2, M3, M5, M6, M7, M11, M13, M22, M24, M25, M26
 | M74 | P3 | review | auto-detected string highlight + spring needle |  |
 | M75 | P3 | review | maskable PNG icons 192/512 |  |
 | M76 | P3 | algorithms | wasm-SIMD f32x4 vectorization of YIN difference and MPM NSDF inner loops | Headroom to run fusion/multi-window without CPU cost. |
-| M77 | P3 | a11y-deep | Cognitive-load Simple Mode: target note + big up/down arrow only | Removes clutter for beginners and cognitive accessibility. |
+| M77 | P3 | a11y-deep | Cognitive-load Simple Mode: target note + big up/down arrow only | Removes clutter for beginners and cognitive accessibility. **[DONE Web]** |
 | M78 | P3 | dx-quality | Synthetic harmonic-stack generator with controllable inharmonicity B-coefficient | Realistic test signals for the whole suite. |
 | M79 | P3 | algorithms | Real-cepstrum quefrency cross-check gating the YIN result | Independent octave/voicing sanity check. |
 | M80 | P3 | native-os | Power/idle-aware stream suspension on display sleep and app hide | Saves battery when not actively tuning. |
